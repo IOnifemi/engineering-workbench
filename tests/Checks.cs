@@ -58,6 +58,6 @@ class Tests {
             using(var b=new Bitmap(w.Width,w.Height))w.DrawToBitmap(b,new Rectangle(Point.Empty,w.Size));
             Console.WriteLine("100k parse + render: "+watch.ElapsedMilliseconds+" ms, peak process MiB "+Process.GetCurrentProcess().PeakWorkingSet64/1048576);
         }
-        n+=MotorChecks.RunTests(); n+=AcquisitionChecks.RunTests(); n+=ReviewChecks.Test(); Console.WriteLine(n+" checks passed");
+        n+=MotorChecks.RunTests(); n+=AcquisitionChecks.RunTests(); n+=ReviewChecks.Test(); n+=MappingChecks.RunTests(); Console.WriteLine(n+" checks passed");
     }
 }

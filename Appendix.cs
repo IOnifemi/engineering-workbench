@@ -81,7 +81,9 @@ public static class Appendix
              .Append("<th>Ready</th><th>Start</th><th>Target (rpm)</th><th>Measured (rpm)</th><th>Duty (%)</th></tr></thead><tbody>");
             Evidence(h, "Start permissive", run, run.Sequence);
             Evidence(h, "Speed tracking", run, run.Tracking);
-            h.Append("</tbody></table></section>\n");
+            h.Append("</tbody></table>");
+            if(run.Mapping!=null)h.Append("<p><b>Signal mapping:</b> ").Append(E(run.Mapping.Describe())).Append("</p>");
+            h.Append("</section>\n");
         }
 
         h.Append("<section><h2>Human review: PENDING</h2><p>To be completed by the reviewer.</p>")

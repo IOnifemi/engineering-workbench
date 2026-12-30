@@ -100,20 +100,21 @@ public class Workbench : Form {
         if(new FileInfo(path).Length>(evidence?64L:32L)*1024*1024)throw new InvalidDataException("Limit: 32 MiB CSV or 64 MiB JSON.");
         if(!evidence)return Run.FromBytes(File.ReadAllBytes(path),token);
         var data=new JavaScriptSerializer{MaxJsonLength=int.MaxValue}.Deserialize<Evidence>(File.ReadAllText(path));
-        if(data==null || (data.Revision!=Revision && data.Revision!="DRIVE-02") || data.Source==null || data.Sequence==null || data.Tracking==null)throw new InvalidDataException("Unsupported evidence format.");
+        if(data==null || (data.Revision!=Revision && data.Revision!="DRIVE-02" && data.Revision!="MAPPED-01") || data.Source==null || data.Sequence==null || data.Tracking==null)throw new InvalidDataException("Unsupported evidence format.");
 
         var rule=data.Revision==Revision?Criteria.Default():data.Rule;
         if(rule==null || (data.Revision=="DRIVE-02" && rule.Revision<2))throw new InvalidDataException("Missing evidence criteria.");
-        var r=Run.Evaluate(Convert.FromBase64String(data.Source),rule,token);
+        if((data.Revision=="MAPPED-01")!=(data.Mapping!=null))throw new InvalidDataException("Inconsistent signal map.");
+        var r=Run.Evaluate(Convert.FromBase64String(data.Source),rule,token,data.Mapping);
         if(r.Hash!=data.Hash || r.Sequence.Verdict!=data.Sequence.Verdict || r.Tracking.Verdict!=data.Tracking.Verdict)
                 throw new InvalidDataException("Source hash or verdict mismatch.");
         return r;
 
     }
-    public class Evidence { public Criteria Rule; public string Revision,Source,Hash,FileName; public Check Sequence,Tracking; }
+    public class Evidence { public SignalMap Mapping; public Criteria Rule; public string Revision,Source,Hash,FileName; public Check Sequence,Tracking; }
     public static string Report(Run r,string name,byte[] bytes){
         return new JavaScriptSerializer{MaxJsonLength=int.MaxValue}.Serialize(new Evidence{
-            Revision=r.Rule.Revision==1?Revision:"DRIVE-02",Rule=r.Rule,Source=Convert.ToBase64String(bytes),Hash=r.Hash,FileName=name,Sequence=r.Sequence,Tracking=r.Tracking});
+            Mapping=r.Mapping,Revision=r.Mapping!=null?"MAPPED-01":r.Rule.Revision==1?Revision:"DRIVE-02",Rule=r.Rule,Source=Convert.ToBase64String(bytes),Hash=r.Hash,FileName=name,Sequence=r.Sequence,Tracking=r.Tracking});
     }
 
     void SetRun(Run next,string name){

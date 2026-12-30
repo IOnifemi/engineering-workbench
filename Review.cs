@@ -7,13 +7,13 @@ using System.Collections.Generic;
 using System.Web.Script.Serialization;
 
 public sealed class ReviewProject {
-    public class Item {public string Name,Hash,Content;}
+    public class Item {public SignalMap Mapping; public string Name,Hash,Content;}
     public string Title,Note="",Revision="DRIVE-01/1.0";
     public Criteria Rule=Criteria.Default();
     public List<PreviousCriteria> History=new List<PreviousCriteria>();
     public List<Run> Evaluate(Criteria next){
         next.Validate();
-        return Runs.Select(r=>Run.Evaluate(r.Source,next)).ToList();
+        return Runs.Select(r=>Run.Evaluate(r.Source,next,default(System.Threading.CancellationToken),r.Mapping)).ToList();
     }
     public void Revise(Criteria next){
         if(next.Revision!=Rule.Revision+1 || next.Same(Rule))throw new InvalidDataException("Expected a changed rule with the next revision.");
@@ -24,12 +24,12 @@ public sealed class ReviewProject {
     public List<Item> Items=new List<Item>();
     [ScriptIgnore] public List<Run> Runs=new List<Run>();
     static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=24000000};}
-    public void Add(string name,byte[] raw){
+    public void Add(string name,byte[] raw,SignalMap mapping=null){
         if(raw.Length>1048576 || Runs.Count>=12)throw new InvalidDataException("Limit: 12 recordings, 1 MiB each.");
-        var r=Run.Evaluate(raw,Rule);
+        var r=Run.Evaluate(raw,Rule,default(System.Threading.CancellationToken),mapping);
         if(Runs.Any(a=>a.Hash==r.Hash))throw new InvalidDataException("This exact recording is already in the project.");
         Runs.Add(r);
-        Items.Add(new Item{Name=name,Hash=r.Hash,Content=Convert.ToBase64String(raw)});
+        Items.Add(new Item{Mapping=mapping,Name=name,Hash=r.Hash,Content=Convert.ToBase64String(raw)});
     }
     public string Serialize(){return Json().Serialize(this);}
     public static ReviewProject Restore(string json){
@@ -50,7 +50,7 @@ public sealed class ReviewProject {
         var clean=new ReviewProject{Title=p.Title,Note=p.Note,Rule=p.Rule,History=p.History,Revision=p.Revision};
         foreach(var item in p.Items){
             if(item==null || String.IsNullOrWhiteSpace(item.Name) || item.Name.Length>260)throw new InvalidDataException("Invalid recording name.");
-            clean.Add(item.Name,Convert.FromBase64String(item.Content));
+            clean.Add(item.Name,Convert.FromBase64String(item.Content),item.Mapping);
             if(clean.Runs.Last().Hash!=item.Hash)throw new InvalidDataException("Recording hash mismatch.");
         }
         return clean;
@@ -158,7 +158,7 @@ public partial class ReviewWindow:Form {
         status.Parent=left;status.ForeColor=Slate;status.SetBounds(16,4,214,25);
         history.Top=32;attempts.Top=67;
         title=Caption(main,"Evidence review",24,11,820,41,17,Navy,true);
-        info=Caption(main,"File   /   New from CSV",25,51,840,24,10,Slate);
+        info=Caption(main,"File   /   Import log",25,51,840,24,10,Slate);
         tracking=Cmd(main,"Speed tracking",24,87,267,delegate{speed=true;RefreshReview();});
         sequence=Cmd(main,"Start permissive",291,87,267,delegate{speed=false;RefreshReview();});
         foreach(var b in new[]{sequence,tracking}){
@@ -236,7 +236,7 @@ public partial class ReviewWindow:Form {
         Action<string,Action> item=(name,action)=>menu.Items.Add(name,null,delegate{
             try{action();}catch(Exception e){MessageBox.Show(this,e.Message,"Project");}
         });
-        item("New from CSV       Ctrl+N",()=>Import(true));item("Open project         Ctrl+O",OpenProject);
+        item("Import log       Ctrl+N",()=>Import(true));item("Open project         Ctrl+O",OpenProject);
         item("Save project          Ctrl+S",()=>{Navigate(1);save.PerformClick();});item("Export appendix   Ctrl+E",()=>{Navigate(1);export.PerformClick();});
         menu.Items.Add(new ToolStripSeparator());
         item("Load example",delegate{if(Discard()){LoadProject(ReviewProject.Example(),1);Navigate(1);}});
@@ -284,12 +284,16 @@ public partial class ReviewWindow:Form {
     }
     void Import(bool first){
         if(first && !Discard())return;
-        using(var d=new OpenFileDialog{Filter="Drive CSV|*.csv"}){
+        using(var d=new OpenFileDialog{Filter="Delimited logs|*.csv;*.tsv;*.txt;*.log;*.psv|All files|*.*"}){
             if(d.ShowDialog(this)!=DialogResult.OK)return;
             if(new FileInfo(d.FileName).Length>1048576)throw new IOException("Maximum CSV size is 1 MiB.");
             string name=Path.GetFileNameWithoutExtension(d.FileName);
             var p=first?new ReviewProject{Title=name.Substring(0,Math.Min(100,name.Length))}:project;
-            p.Add(Path.GetFileName(d.FileName),File.ReadAllBytes(d.FileName));
+            var bytes=File.ReadAllBytes(d.FileName);
+            using(var wizard=new MappingDialog(bytes,Path.GetFileName(d.FileName),p.Rule,first?null:p.Items.Last().Mapping)){
+                if(wizard.ShowDialog(this)!=DialogResult.OK || wizard.Mapping==null)return;
+                p.Add(Path.GetFileName(d.FileName),bytes,wizard.Mapping);
+            }
             LoadProject(p,p.Items.Count-1);Navigate(1);dirty=true;State();
         }
     }

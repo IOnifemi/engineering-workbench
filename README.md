@@ -9,7 +9,7 @@ The app opens on Home with a synthetic pump-drive project ready to explore. Choo
 Drag the divider above Source data to resize the lower panel, or double-click it to restore the default. In Drive viewer, scroll over the plot to zoom and double-click to fit the whole recording.
  Select Original, Retest 1 or Retest 2 to review failed, passing and inconclusive speed checks. Choose Start permissive to inspect digital signals. The plot uses time relative to start. The evidence row uses file time.
 
-Use File > New from CSV to start a separate project with your own DRIVE-01 recording. Add retests in chronological order. Save project writes an editable .ewp file containing raw recordings and notes. Open reloads and checks it. Export appendix creates a standalone printable HTML review document. Use your local print dialog for PDF. Keep sensitive data private. See the [product specification](docs/PRODUCT.md).
+Use File > Import log to start a separate project with your own DRIVE-01 recording. Add retests in chronological order. Save project writes an editable .ewp file containing raw recordings and notes. Open reloads and checks it. Export appendix creates a standalone printable HTML review document. Use your local print dialog for PDF. Keep sensitive data private. See the [product specification](docs/PRODUCT.md).
 
 Use the left sidebar to open the drive viewer for the selected run, encoder analysis or acquisition. Click a plot position to select its nearest recorded sample. The source table and plot cursor follow each other. Finding always shows the rule evidence, even when inspecting another sample. Project notes apply to all runs. Ready and Start have separate digital tracks.
 
@@ -18,6 +18,16 @@ Keyboard shortcuts include Alt+F for File, Ctrl+N for new from CSV, Ctrl+O for o
 ## Drive viewer
 
 The bundled Nominal.csv is synthetic. Click either check to locate its evidence. Drag on the plot or use the arrow keys to inspect samples. Open Late.csv for a missed deadline or Gap.csv for missing evidence. Pink shading indicates missing samples. Export evidence writes JSON with the full CSV embedded as base64, SHA-256, requirement revision, verdicts and sample indices. Reopen with Open run to recompute the checks. The hash checks consistency, not authorship. Keep sensitive exports private.
+
+## Importing industrial text exports
+
+Use Home > Import log or Review > Add retest. Choose a UTF-8 CSV, TSV, TXT, LOG or PSV file up to 1 MiB. Use one header row with unique names and one complete sample per line. Comma, tab, semicolon and pipe delimiters are supported, including quoted fields and escaped double quotes. Select point or comma decimals. Thousands separators, multiline cells and proprietary binary formats are unsupported.
+
+Assign six distinct columns. Choose ms, s, microseconds or ISO 8601 timestamps with explicit offset (for example 2026-01-01T12:00:00.100Z). ISO times are relative to the first sample. Select rpm, rad/s or rev/s separately for target and measured speed. Duty can be signed percent or a fraction. Ready and Start accept 0/1, ON/OFF and TRUE/FALSE, with selectable polarity.
+
+For examples/Mapped-drive.csv choose semicolon and decimal comma. Map Clock to seconds, Interlock to active low, RunCmd to active high, SP and Motor to rev/s, and Output to fraction. Preview checks every row and displays the first ten. Expect two passes. Import only after confirming the physical meanings. On retest, matching headers reuse the last mapping for review. Recheck units if the export configuration changed.
+
+The 100 ms drive grid still applies. No interpolation or resampling occurs. The project and drive evidence keep the original file, including unused columns. Review data before sharing. The appendix lists source tags and conversions. Use the project wizard for mapping. The standalone drive viewer and encoder tools still expect their own schemas.
 
 ## Configurable acceptance criteria
 

@@ -62,8 +62,8 @@ public partial class ReviewWindow {
         actions.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
         Caption(actions,"Project workspace",26,14,400,38,14,Navy,true);
         resume=Caption(actions,"",27,56,550,30,10,Slate);
-        string[] labels={"Continue review","Open project","New from CSV","Load example"};
-        string[] desc={"Return to your current run and findings","Restore a local .ewp project","Start a review with a drive recording","Explore a synthetic pump acceptance test"};
+        string[] labels={"Continue review","Open project","Import log","Load example"};
+        string[] desc={"Return to your current run and findings","Restore a local .ewp project","Map a CSV, TSV or delimited text recording","Explore a synthetic pump acceptance test"};
         Action[] commands={delegate{Navigate(1);},OpenProject,()=>Import(true),delegate{if(Discard()){LoadProject(ReviewProject.Example(),1);Navigate(1);}}};
         for(int i=0;i<4;i++){
             int y=98+i*53;

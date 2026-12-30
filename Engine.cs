@@ -27,6 +27,7 @@ public class Run
     public Check Sequence, Tracking;
     public string Hash;
     public byte[] Source;
+    public SignalMap Mapping;
 
     public Criteria Rule {get;private set;}
     const double PeriodMs=100;
@@ -50,12 +51,13 @@ public class Run
         return Evaluate(bytes,Criteria.Default(),token);
     }
 
-    public static Run Evaluate(byte[] bytes,Criteria rule,System.Threading.CancellationToken token=default(System.Threading.CancellationToken)){
+    public static Run Evaluate(byte[] bytes,Criteria rule,System.Threading.CancellationToken token=default(System.Threading.CancellationToken),SignalMap map=null){
         rule.Validate();
         Run run = new Run { Source = bytes, Rule=rule };
         using (SHA256 sha = SHA256.Create())
             run.Hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
-        run.Samples = Parse(bytes,token);
+        run.Mapping=map;
+        run.Samples = Parse(map==null?bytes:map.Normalize(bytes),token);
         int start = FindStart(run.Samples);
         run.Sequence = run.CheckSequence(run.Samples, start);
         run.Tracking = run.CheckTracking(run.Samples, start);
