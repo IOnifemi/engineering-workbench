@@ -93,7 +93,7 @@ public partial class ReviewWindow:Form {
         var b=Put(p,new Button{Text=label,BackColor=primary?Teal:Color.White,ForeColor=primary?Color.White:Navy,
             FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,Font=new Font("Segoe UI",10,FontStyle.Bold)},x,y,w,38);
         b.FlatAppearance.BorderSize=0;
-        b.Click+=delegate{try{action();}catch(Exception ex){MessageBox.Show(this,ex.Message,"Evidence review",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};
+        b.Click+=delegate{try{action();}catch(Exception ex){LogFailure("review",ex);MessageBox.Show(this,ex.Message,"Evidence review",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};
         return b;
     }
     Panel header,grip;
@@ -234,6 +234,7 @@ public partial class ReviewWindow:Form {
         BuildShell();Navigate(1);
     }
     void State(){
+        ScheduleRecovery();
         if(project!=null)issueButton.Text="Issue register     ("+project.OpenCount()+" open)";
         status.Text=dirty?"Unsaved changes":"Pending human review";
     }
@@ -245,10 +246,15 @@ public partial class ReviewWindow:Form {
     void ShowFile(){
         var menu=new ContextMenuStrip{Font=Font};
         Action<string,Action> item=(name,action)=>menu.Items.Add(name,null,delegate{
-            try{action();}catch(Exception e){MessageBox.Show(this,e.Message,"Project");}
+            try{action();}catch(Exception e){LogFailure("project",e);MessageBox.Show(this,e.Message,"Project");}
         });
         item("Import log       Ctrl+N",()=>Import(true));item("Open project         Ctrl+O",OpenProject);
         item("Save project          Ctrl+S",()=>{Navigate(1);save.PerformClick();});item("Create report   Ctrl+E",()=>{Navigate(1);export.PerformClick();});
+        item("Recover project...",RecoverProject);
+        item("Restore saved backup...",delegate{
+            using(var f=new OpenFileDialog{Filter="Project backup|*.bak"})
+                if(f.ShowDialog(this)==DialogResult.OK)RestoreCopy(f.FileName);
+        });
         menu.Items.Add(new ToolStripSeparator());
         item("Load example",delegate{if(Discard()){LoadProject(ReviewProject.Example(),1);Navigate(1);}});
         item("Exit",Close);
@@ -265,7 +271,7 @@ public partial class ReviewWindow:Form {
             else if(route==1 && k==(Keys.Control|Keys.Tab))Page((page+1)%3);
             else if(k==(Keys.Alt|Keys.F))ShowFile();
             else return base.ProcessCmdKey(ref m,k);
-        }catch(Exception ex){MessageBox.Show(this,ex.Message,"Project");}
+        }catch(Exception ex){LogFailure("project",ex);MessageBox.Show(this,ex.Message,"Project");}
         return true;
     }
     void Arrange(){
@@ -288,6 +294,7 @@ public partial class ReviewWindow:Form {
     }
     bool Discard(){return !dirty || MessageBox.Show(this,"Discard unsaved changes?","Evidence review",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;}
     public void LoadProject(ReviewProject p,int selected){
+        if(project!=p)ClearSession();
         grid.RowCount=0;project=p;loading=true;notes.Text=p.Note;loading=false;dirty=false;
         title.Text=p.Title;append.Enabled=export.Enabled=save.Enabled=sequence.Enabled=tracking.Enabled=notes.Enabled=true;
         attempts.Items.Clear();foreach(var entry in p.Items)attempts.Items.Add(entry.Name);
@@ -335,6 +342,10 @@ public partial class ReviewWindow:Form {
             string path=d.FileName;
             if(!path.EndsWith(report?".html":".ewp",StringComparison.OrdinalIgnoreCase))throw new IOException("Use the selected file type.");
             var content=report?project.Report(brief):project.Serialize();
+            if(!report){
+                RecoveryStore.Save(path,content);
+                dirty=false;State();ClearSession();return;
+            }
             string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try{
                 File.WriteAllText(tmp,content);

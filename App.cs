@@ -254,7 +254,17 @@ public class Workbench : Form {
     }
     [STAThread] static void Main(string[] args){
         Application.EnableVisualStyles();
-        if(args.Length==0){var shell=new ReviewWindow();shell.Navigate(0);Application.Run(shell);return;}
+        if(args.Length==0){
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            var store=new RecoveryStore(ReviewWindow.RecoveryFolder);
+            var shell=new ReviewWindow();
+            shell.EnableRecovery(store);
+            Application.ThreadException+=delegate(object sender,System.Threading.ThreadExceptionEventArgs e){shell.Unexpected(e.Exception);};
+            AppDomain.CurrentDomain.UnhandledException+=delegate(object sender,UnhandledExceptionEventArgs e){
+                store.Log("fatal",e.ExceptionObject as Exception);
+            };
+            shell.Navigate(0);Application.Run(shell);return;
+        }
         var app=new Workbench();
         app.Shown+=delegate{app.Import(args[0]);};
         Application.Run(app);

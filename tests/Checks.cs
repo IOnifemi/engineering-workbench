@@ -17,8 +17,9 @@ class Tests {
         try{Load(csv);}catch(FormatException){Assert(true,label);return;}
         throw new Exception(label);
     }
-    [STAThread] static void Main(){
+    [STAThread] static void Main(string[] args){
         Application.EnableVisualStyles();
+        if(args.Length==2 && args[0]=="--simulate-exit"){RecoveryChecks.SimulateExit(args[1]);return;}
         var csv=File.ReadAllText(Workbench.Demo).Replace("\r","");
         var a=Load(csv);
         Assert(a.Sequence.Verdict=="PASS" && a.Tracking.Verdict=="PASS" && a.Tracking.Index==6,"deadline and dwell");
@@ -58,6 +59,6 @@ class Tests {
             using(var b=new Bitmap(w.Width,w.Height))w.DrawToBitmap(b,new Rectangle(Point.Empty,w.Size));
             Console.WriteLine("100k parse + render: "+watch.ElapsedMilliseconds+" ms, peak process MiB "+Process.GetCurrentProcess().PeakWorkingSet64/1048576);
         }
-        n+=MotorChecks.RunTests(); n+=AcquisitionChecks.RunTests(); n+=ReviewChecks.Test(); n+=MappingChecks.RunTests(); Console.WriteLine(n+" checks passed");
+        n+=MotorChecks.RunTests(); n+=AcquisitionChecks.RunTests(); n+=ReviewChecks.Test(); n+=RecoveryChecks.RunTests(); n+=MappingChecks.RunTests(); Console.WriteLine(n+" checks passed");
     }
 }

@@ -100,3 +100,13 @@ In Review select Create report (Ctrl+E). Choose the full evidence report or the 
 Apply updates the open project. Save project to persist it. Export HTML also applies the current profile. Save profile writes a reusable .ewbrand file with the header fields and embedded logo. Check dates and document numbers when reusing it. Document issue is separate from criteria revision.
 
 Both outputs contain the project title, file names, active criteria, verdicts, open issue count and pending human review. The full report additionally includes notes, source evidence, mappings, historical findings, usernames and issue events. Check for sensitive details. Open the standalone HTML locally and use Print > Microsoft Print to PDF for a PDF copy. Review page breaks before sharing.
+
+## Recovery and local diagnostics
+
+In the main Workbench workspace, changed review projects are checkpointed on a 30-second UI timer. A busy window can delay a checkpoint. After an interruption, use File > Recover project. Choose a timestamp and inspect the restored unsaved copy before saving under a new name. Invalid copies are rejected. Try an earlier timestamp if needed. Delete copy removes an obsolete snapshot after confirmation.
+
+The local folder %LOCALAPPDATA%\EngineeringWorkbench\Recovery holds up to three snapshots per session and 24 overall under normal operation. Saving or intentionally discarding changes clears that session's snapshots. Copies from interrupted sessions may remain until deleted or rotated. The operations log records UTC time, operation and exception type only. It restarts at approximately 256 KiB.
+
+When replacing a saved project, Workbench retains up to three previous versions in the adjacent folder named after the file plus .backups. Use File > Restore saved backup to select a .bak file. Keep a separate off-device backup. Avoid editing one file in multiple instances.
+
+Recovery files contain full unencrypted project data, including embedded recordings. Apply your organisation's retention policy. Acquisition buffers, unsaved standalone tool settings, open dialogs and changes since the latest checkpoint are outside scheduled recovery. A last checkpoint on a UI exception is best effort. These features do not guarantee recovery after power loss.

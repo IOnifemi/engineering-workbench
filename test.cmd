@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 call "%~dp0build.cmd"
 if errorlevel 1 exit /b 1
-"%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:bin\Checks.exe /r:bin\Workbench.exe tests\Checks.cs tests\MotorChecks.cs tests\AcquisitionChecks.cs tests\ReviewChecks.cs tests\MappingChecks.cs /r:System.Web.Extensions.dll
+"%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:bin\Checks.exe /r:bin\Workbench.exe tests\Checks.cs tests\MotorChecks.cs tests\AcquisitionChecks.cs tests\ReviewChecks.cs tests\MappingChecks.cs tests\RecoveryChecks.cs /r:System.Web.Extensions.dll
 if errorlevel 1 exit /b 1
 bin\Checks.exe
 if errorlevel 1 exit /b 1
