@@ -9,7 +9,32 @@ class ReviewChecks{
     public static int Test(){
         var p=ReviewProject.Example();
         Verify(p.Runs.Select(r=>r.Tracking.Verdict).SequenceEqual(new[]{"FAIL","PASS","INCONCLUSIVE"}),"retain separate outcomes");
+        p.Branding=new ReportProfile{Customer="Example Water Systems",Company="Demo Controls",Number="FAT-P204-001",Prepared="Engineering team",Classification="Synthetic example",Accent="#164F83"};
         File.WriteAllText("bin/Sample-appendix.html",p.Report());
+        File.WriteAllText("bin/Sample-summary.html",p.Report(true));
+        var demo=ReviewProject.Example();
+        demo.Branding=ReportProfile.Load(p.Branding.Serialize());
+        demo.Branding.Customer="Client <A> & B";
+        demo.Note="Internal project note";
+        demo.Record(0,0,true,"Internal team","Internal action","Open",-1);
+        using(var bmp=new Bitmap(30,20))using(var stream=new MemoryStream()){
+            bmp.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
+            demo.Branding.Logo=Convert.ToBase64String(stream.ToArray());
+        }
+        var brief=demo.Report(true);
+        Verify(brief.Contains("Client &lt;A&gt; &amp; B") && brief.Contains("data:image/png;base64,") && brief.Contains("#164F83"),"embedded branding and escaped customer");
+        Verify(!brief.Contains("Internal") && !brief.Contains("SHA-256:</b>") && brief.Contains("pending issues:</b> 1"),"summary excludes internal history");
+        Verify(ReviewProject.Restore(demo.Serialize()).Report().Contains("Internal action"),"branded full report round trip");
+        using(var window=new ReportDialog(p.Branding)){
+            window.StartPosition=FormStartPosition.Manual;window.Location=new Point(-10000,-10000);window.ShowInTaskbar=false;window.Show();Application.DoEvents();
+            using(var image=new Bitmap(window.Width,window.Height)){
+                window.DrawToBitmap(image,new Rectangle(Point.Empty,window.Size));image.Save("bin/report-setup.png");
+            }
+            window.Controls.OfType<ComboBox>().Single().SelectedIndex=1;
+            Verify(window.Brief,"report type selection");
+        }
+        demo.Branding.Accent="red;display:none";
+        try{demo.Report();throw new Exception("unsafe style");}catch(InvalidDataException){Verify(true,"invalid accent rejected");}
         p.Note="<script>invalid</script> & notes";
         var saved=p.Serialize();
         var q=ReviewProject.Restore(saved);

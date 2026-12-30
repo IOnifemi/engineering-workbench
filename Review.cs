@@ -55,10 +55,12 @@ public sealed partial class ReviewProject {
             clean.Add(item.Name,Convert.FromBase64String(item.Content),item.Mapping);
             if(clean.Runs.Last().Hash!=item.Hash)throw new InvalidDataException("Recording hash mismatch.");
         }
+        clean.Branding=p.Branding??new ReportProfile();clean.Branding.Validate();
         clean.RestoreIssues(p.Issues);
         return clean;
     }
-    public string Report(){return Appendix.Render(Title,Items.Select(x=>x.Name).ToArray(),Runs.ToArray(),Note,History,IssueReport());}
+    public ReportProfile Branding=new ReportProfile();
+    public string Report(bool brief=false){return Appendix.Render(Title,Items.Select(x=>x.Name).ToArray(),Runs.ToArray(),Note,History,IssueReport(),Branding,brief,OpenCount());}
     public static ReviewProject Example(){
         var p=new ReviewProject{Title="P-204   /   Pump drive FAT   (synthetic)"};
         foreach(string f in new[]{"Late.csv","Nominal.csv","Gap.csv"})
@@ -124,7 +126,7 @@ public partial class ReviewWindow:Form {
         Caption(header,"Workbench",58,0,139,52,14,Color.White,true);
         var file=Cmd(header,"File   ▾",1135,8,87,ShowFile);file.Anchor=AnchorStyles.Top|AnchorStyles.Right;
         save=Cmd(header,"Save project",0,8,131,()=>Write(false));
-        export=Cmd(header,"Export appendix",0,8,172,()=>Write(true),true);
+        export=Cmd(header,"Create report",0,8,172,()=>Write(true),true);
         foreach(var b in new[]{file,save,export}){
             b.Height=36;b.ForeColor=Color.White;b.BackColor=b==export?Teal:Color.FromArgb(43,62,83);
             b.Font=new Font("Segoe UI",10);
@@ -246,7 +248,7 @@ public partial class ReviewWindow:Form {
             try{action();}catch(Exception e){MessageBox.Show(this,e.Message,"Project");}
         });
         item("Import log       Ctrl+N",()=>Import(true));item("Open project         Ctrl+O",OpenProject);
-        item("Save project          Ctrl+S",()=>{Navigate(1);save.PerformClick();});item("Export appendix   Ctrl+E",()=>{Navigate(1);export.PerformClick();});
+        item("Save project          Ctrl+S",()=>{Navigate(1);save.PerformClick();});item("Create report   Ctrl+E",()=>{Navigate(1);export.PerformClick();});
         menu.Items.Add(new ToolStripSeparator());
         item("Load example",delegate{if(Discard()){LoadProject(ReviewProject.Example(),1);Navigate(1);}});
         item("Exit",Close);
@@ -316,16 +318,28 @@ public partial class ReviewWindow:Form {
         }
     }
     void Write(bool report){
-        using(var d=new SaveFileDialog{Filter=report?"Review appendix|*.html":"Workbench project|*.ewp",FileName=report?"Appendix.html":"Review.ewp"}){
+        bool brief=false;
+        if(report){
+            using(var dialog=new ReportDialog(project.Branding)){
+                var choice=dialog.ShowDialog(this);
+                if(choice!=DialogResult.OK && choice!=DialogResult.Yes)return;
+                if(project.Branding.Serialize()!=dialog.Profile.Serialize()){
+                    project.Branding=dialog.Profile;dirty=true;State();
+                }
+                if(choice==DialogResult.Yes)return;
+                brief=dialog.Brief;
+            }
+        }
+        using(var d=new SaveFileDialog{Filter=report?"Printable HTML|*.html":"Workbench project|*.ewp",FileName=report?(brief?"Review-summary.html":"Verification-report.html"):"Review.ewp"}){
             if(d.ShowDialog(this)!=DialogResult.OK)return;
             string path=d.FileName;
             if(!path.EndsWith(report?".html":".ewp",StringComparison.OrdinalIgnoreCase))throw new IOException("Use the selected file type.");
-            var content=report?project.Report():project.Serialize();
+            var content=report?project.Report(brief):project.Serialize();
             string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try{
                 File.WriteAllText(tmp,content);
                 if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);
-                if(!report)dirty=false;State();status.Text=(report?"Exported   /   ":"Saved   /   ")+Path.GetFileName(path);
+                if(!report)dirty=false;State();if(!dirty)status.Text=(report?"Exported   /   ":"Saved   /   ")+Path.GetFileName(path);
             }finally{if(File.Exists(tmp))File.Delete(tmp);}
         }
     }

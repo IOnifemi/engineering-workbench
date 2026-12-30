@@ -9,7 +9,7 @@ The app opens on Home with a synthetic pump-drive project ready to explore. Choo
 Drag the divider above Source data to resize the lower panel, or double-click it to restore the default. In Drive viewer, scroll over the plot to zoom and double-click to fit the whole recording.
  Select Original, Retest 1 or Retest 2 to review failed, passing and inconclusive speed checks. Choose Start permissive to inspect digital signals. The plot uses time relative to start. The evidence row uses file time.
 
-Use File > Import log to start a separate project with your own DRIVE-01 recording. Add retests in chronological order. Save project writes an editable .ewp file containing raw recordings and notes. Open reloads and checks it. Export appendix creates a standalone printable HTML review document. Use your local print dialog for PDF. Keep sensitive data private. See the [product specification](docs/PRODUCT.md).
+Use File > Import log to start a separate project with your own DRIVE-01 recording. Add retests in chronological order. Save project writes an editable .ewp file containing raw recordings and notes. Open reloads and checks it. Create report opens the customer report editor. Use your local print dialog for PDF. Keep sensitive data private. See the [product specification](docs/PRODUCT.md).
 
 Use the left sidebar to open the drive viewer for the selected run, encoder analysis or acquisition. Click a plot position to select its nearest recorded sample. The source table and plot cursor follow each other. Finding always shows the rule evidence, even when inspecting another sample. Project notes apply to all runs. Ready and Start have separate digital tracks.
 
@@ -92,3 +92,11 @@ In Review, click the legend for Selected rpm or Original rpm and drag across the
 Choose a run and check, then Issue register in the sidebar. New issues use the active trace's recording and the check finding row. Enter the owner and finding, then Record update. Select an issue to record further actions, reassign, reopen, or close it with a later passing run for the same check. Verify that the asset, target, and test conditions are comparable before closing. Locate source returns to the originating run under current criteria.
 
 Criteria revisions require a reason. Prior criteria and verdicts remain in the exported appendix. A criteria change marks previous issue dispositions Review required until reassessed. New changes record the Windows username and UTC time, both included in the project and appendix. Review these details before sharing. Save project to persist changes. Older builds cannot open the updated project format. The register allows 500 events. Local files remain editable and are not authenticated audit logs or electronic approvals.
+
+## Customer reports
+
+In Review select Create report (Ctrl+E). Choose the full evidence report or the shorter review summary. Enter customer, preparer, organisation, document ID, issue, date and classification. Choose an accent colour and optionally a PNG up to 1 MiB, 4096 pixels per side and 8 megapixels. Header preview is illustrative. Verify the exported layout before delivery.
+
+Apply updates the open project. Save project to persist it. Export HTML also applies the current profile. Save profile writes a reusable .ewbrand file with the header fields and embedded logo. Check dates and document numbers when reusing it. Document issue is separate from criteria revision.
+
+Both outputs contain the project title, file names, active criteria, verdicts, open issue count and pending human review. The full report additionally includes notes, source evidence, mappings, historical findings, usernames and issue events. Check for sensitive details. Open the standalone HTML locally and use Print > Microsoft Print to PDF for a PDF copy. Review page breaks before sharing.

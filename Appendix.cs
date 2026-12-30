@@ -21,7 +21,7 @@ public static class Appendix
 
     // runs[0] is the original run; later entries are further attempts, oldest first, in the order supplied.
     // names[i] is the source filename of runs[i].
-    public static string Render(string project, string[] names, Run[] runs, string note, System.Collections.Generic.List<PreviousCriteria> history=null,string issues="")
+    public static string Render(string project, string[] names, Run[] runs, string note, System.Collections.Generic.List<PreviousCriteria> history=null,string issues="",ReportProfile profile=null,bool brief=false,int open=0)
     {
         if (names == null) throw new ArgumentNullException("names");
         if (runs == null) throw new ArgumentNullException("runs");
@@ -33,15 +33,15 @@ public static class Appendix
         var rule=runs[0].Rule;
         StringBuilder h = new StringBuilder();
         h.Append("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">")
-         .Append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">")
+         .Append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">")
          .Append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
          .Append("<title>Evidence appendix - ").Append(E(project)).Append("</title><style>").Append(Style).Append("</style></head><body>\n");
 
-        h.Append("<h1>Drive verification evidence appendix</h1>")
+        h.Append((profile??new ReportProfile()).Heading(brief)).Append("<p><b>Open or pending issues:</b> ").Append(open).Append("</p>")
          .Append("<p><b>Project:</b> ").Append(E(project)).Append("</p>")
          .Append("<p><b>Requirement revision:</b> ").Append(E(rule.Label())).Append(" &nbsp; <b>Human review:</b> PENDING</p>")
          .Append("<p>Verdicts are computed from the recorded samples. They are not an acceptance decision, sign-off or certification.</p>\n");
-        if (!string.IsNullOrEmpty(note))
+        if (!brief && !string.IsNullOrEmpty(note))
             h.Append("<h2>Note</h2><p class=\"note\">").Append(E(note)).Append("</p>\n");
 
         h.Append("<h2>Active criteria</h2><p> All limits are inclusive.</p><ul>")
@@ -51,7 +51,7 @@ public static class Appendix
          .Append("<li><b>Sampling:</b> 100 ms period (time tolerance 0.000001 ms). Exactly one rising start edge; positive, constant target from that edge.</li>")
          .Append("<li><b>INCONCLUSIVE:</b> missing samples, a truncated recording or unknown event order prevent a PASS or FAIL.</li></ul>\n");
 
-        if(history!=null && history.Count>0){
+        if(!brief && history!=null && history.Count>0){
             h.Append("<h2>Superseded revisions</h2><p>Historical results only. The active criteria govern the following attempt summary.</p>");
             foreach(var prev in history){
                 if(prev.When!=null)h.Append("<p>Change to revision ").Append(prev.Rule.Revision+1).Append(" &mdash; ").Append(E(prev.When+" / "+prev.Author+" / "+prev.Reason)).Append("</p>");
@@ -71,6 +71,7 @@ public static class Appendix
         h.Append("</tbody></table><p>Order is as supplied: original first, then later attempts chronologically. ")
          .Append("Recording dates are not verified.</p>\n");
 
+        if(!brief)
         for (int i = 0; i < runs.Length; i++)
         {
             Run run = runs[i];
@@ -87,7 +88,7 @@ public static class Appendix
             h.Append("</section>\n");
         }
 
-        if(!string.IsNullOrEmpty(issues))h.Append("<h2>Issue register</h2><p class=\"note\">").Append(E(issues)).Append("</p>");
+        if(!brief && !string.IsNullOrEmpty(issues))h.Append("<h2>Issue register</h2><p class=\"note\">").Append(E(issues)).Append("</p>");
         h.Append("<section><h2>Human review: PENDING</h2><p>To be completed by the reviewer.</p>")
          .Append("<table class=\"review\"><tbody><tr><th>Reviewer</th><td></td><th>Date</th><td></td></tr>")
          .Append("<tr><th>Decision and comments</th><td colspan=\"3\"></td></tr></tbody></table>")

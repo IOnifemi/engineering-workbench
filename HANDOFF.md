@@ -1,0 +1,7 @@
+# Engineering Workbench continuation
+
+Native offline Windows Forms on .NET Framework, C# 5. Keep agent usage low. One bounded increment at a time. No external packages or hardware needed. Use git status and git log for the current checkpoint. Run test.cmd from the repository root. package.cmd rebuilds, tests and writes bin/EngineeringWorkbench.zip. Close Workbench before rebuilding.
+
+Report setup and reusable profiles live in Reports.cs, project integration in Review.cs, HTML generation in Appendix.cs, regression checks in tests/ReviewChecks.cs. The test suite emits two synthetic sample reports. See README.md for operation. Human review stays pending. HTML printing to PDF is manual. No physical printer or customer template has been validated.
+
+Next useful verification is print pagination with long issue histories and a real authorized customer template. Keep customer validation separate from software tests. See docs/PRODUCT.md and docs/PHASE-A.md. No remote backup configured.
