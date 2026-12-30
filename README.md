@@ -4,7 +4,10 @@ Open bin\Workbench.exe. The native Windows Forms application runs locally withou
 
 ## Acceptance review prototype
 
-The application opens a synthetic pump-drive project. Select Original, Retest 1 or Retest 2 to review failed, passing and inconclusive speed checks. Choose Start permissive to inspect digital signals. The plot uses time relative to start. The evidence row uses file time.
+The app opens on Home with a synthetic pump-drive project ready to explore. Choose Continue review to see the run history. Use Ctrl+1 through Ctrl+5 for Home, Review, Drive viewer, Encoder analysis and Acquisition. The top tabs retain each tool's state during the session. Acquisition continues while you switch tabs. Check the recording indicator and stop and save your capture separately. Project files contain review data only.
+
+Drag the divider above Source data to resize the lower panel, or double-click it to restore the default. In Drive viewer, scroll over the plot to zoom and double-click to fit the whole recording.
+ Select Original, Retest 1 or Retest 2 to review failed, passing and inconclusive speed checks. Choose Start permissive to inspect digital signals. The plot uses time relative to start. The evidence row uses file time.
 
 Use File > New from CSV to start a separate project with your own DRIVE-01 recording. Add retests in chronological order. Save project writes an editable .ewp file containing raw recordings and notes. Open reloads and checks it. Export appendix creates a standalone printable HTML review document. Use your local print dialog for PDF. Keep sensitive data private. See the [product specification](docs/PRODUCT.md).
 

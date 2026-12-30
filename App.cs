@@ -13,7 +13,7 @@ public class Workbench : Form {
     Run run;
     string file;
     int selected;
-    Button open, export, seq, track, motor, acquire;
+    Button open, export, seq, track;
     Label title, meta, cursor, status;
     Plot plot;
     Panel bar;
@@ -35,25 +35,23 @@ public class Workbench : Form {
         Text="Drive verification | Engineering Workbench";
         BackColor=Color.FromArgb(240,244,248); ForeColor=Ink; Font=new Font("Segoe UI",10);
         MinimumSize=new Size(960,700); Size=new Size(1200,810); StartPosition=FormStartPosition.CenterScreen;
-        bar=new Panel{BackColor=Ink};Controls.Add(bar);
-        var brand=Caption("Engineering Workbench",15,Color.White,true);
+        bar=new Panel{BackColor=Studio.Surface};Controls.Add(bar);
+        title=Caption("Drive viewer",17,Ink,true);var brand=title;
         brand.Parent=bar;brand.SetBounds(26,0,278,66);
         open=ActionButton("Open run",Teal,Color.White,Open);
         export=ActionButton("Export evidence",Color.White,Ink,Save);
-        motor=ActionButton("Encoder analysis",Color.FromArgb(46,68,95),Color.White,delegate{
-            using(var window=new MotorWindow())window.ShowDialog(this);
-        });
-        acquire=ActionButton("Acquisition",Color.FromArgb(46,68,95),Color.White,delegate{
-            using(var window=new AcquisitionWindow())window.ShowDialog(this);
-        });
-        acquire.Parent=motor.Parent=open.Parent=export.Parent=bar;
-        title=Caption("",18,Ink,true);meta=Caption("",10,Muted);
+        open.Parent=export.Parent=bar;
+        Studio.Style(open,true);Studio.Style(export);BackColor=Studio.Surface;
+        meta=Caption("",10,Muted);
         seq=ActionButton("",Color.White,Ink,delegate{SelectSample(run.Sequence.Index);});
         track=ActionButton("",Color.White,Ink,delegate{SelectSample(run.Tracking.Index);});
         foreach(var b in new[]{seq,track}){
             b.TextAlign=ContentAlignment.MiddleLeft;b.Padding=new Padding(12,0,10,0);b.AutoEllipsis=true;
         }
         plot=new Plot();Controls.Add(plot);plot.Paint+=Draw;
+        plot.Cursor=Cursors.Cross;
+        plot.MouseWheel+=(s,e)=>Zoom(e.X,e.Delta>0?.65:1.54);
+        plot.DoubleClick+=delegate{Zoom(plot.Width/2,double.PositiveInfinity);};
         plot.MouseDown+=(s,e)=>{plot.Focus();Pick(e.X);};
         plot.MouseMove+=(s,e)=>{if(e.Button==MouseButtons.Left)Pick(e.X);};
         cursor=Caption("",10,Ink,true); status=Caption("",9,Muted);
@@ -70,10 +68,10 @@ public class Workbench : Form {
     }
     void Arrange(){
         int w=ClientSize.Width,h=ClientSize.Height;
-        acquire.SetBounds(w-630,14,126,38);motor.SetBounds(w-494,14,172,38);bar.SetBounds(0,0,w,66); open.SetBounds(w-308,14,116,38);export.SetBounds(w-180,14,154,38);
-        title.SetBounds(26,77,w-52,38);meta.SetBounds(27,116,w-54,26);
-        seq.SetBounds(26,154,(w-66)/2,91);track.SetBounds((w+14)/2,154,(w-66)/2,91);
-        plot.SetBounds(26,261,w-52,h-346);cursor.SetBounds(27,h-81,w-54,39);
+        bar.SetBounds(0,0,w,66); open.SetBounds(w-308,14,116,38);export.SetBounds(w-180,14,154,38);
+        title.SetBounds(24,0,w-354,66);meta.SetBounds(24,64,w-48,26);
+        seq.SetBounds(24,104,(w-62)/2,82);track.SetBounds((w+14)/2,104,(w-62)/2,82);
+        plot.SetBounds(24,202,w-48,h-287);cursor.SetBounds(27,h-81,w-54,39);
         status.SetBounds(27,h-43,w-54,33);plot.Invalidate();
     }
     void Open(object sender,EventArgs e){
@@ -123,7 +121,7 @@ public class Workbench : Form {
         Low=Math.Min(0,run.Samples.Min(a=>Math.Min(a.Measured,a.Target)));
         if(cache!=null){cache.Dispose();cache=null;}
         seq.Enabled=track.Enabled=true;
-        title.Text="Drive verification    /    "+name;
+        title.Text="Drive viewer    /    "+name;
         meta.Text=Revision+"     |     "+run.Samples.Count+" samples     |     100 ms interval     |     Entry within 500 ms     |     Hold within 5% for 300 ms";
         Describe(seq,"01   Start permissive",run.Sequence);Describe(track,"02   Speed tracking",run.Tracking);
         SelectSample(run.Tracking.Index);
@@ -142,11 +140,24 @@ public class Workbench : Form {
     }
     void SelectSample(int index){
         selected=Math.Max(0,Math.Min(run.Samples.Count-1,index));var a=run.Samples[selected];
+        if(a.Time<First || a.Time>First+Span){
+            First=Math.Max(run.Samples[0].Time,Math.Min(a.Time-Span/2,run.Samples.Last().Time-Span));
+            if(cache!=null){cache.Dispose();cache=null;}
+        }
         cursor.Text=String.Format("Row {0}     |     {1:g} ms     |     Target {2:g} rpm     |     Measured {3:g} rpm     |     Duty {4:g}%     |     Ready {5}     Start {6}",a.Row,a.Time,a.Target,a.Measured,a.Duty,a.Ready?1:0,a.Start?1:0);
-        status.Text="Click a check to locate its evidence. Drag on the plot or use arrow keys.     |     SHA-256  "+run.Hash.Substring(0,16)+"...";
+        status.Text="Drag to inspect. Scroll to zoom. Double-click to fit.     |     SHA-256  "+run.Hash.Substring(0,16)+"...";
         plot.Invalidate();
     }
     double First,Span,Low,High;
+    void Zoom(int px,double factor){
+        if(run==null)return;
+        double min=run.Samples[0].Time,max=run.Samples.Last().Time;
+        double fraction=Math.Max(0,Math.Min(1,(px-85.0)/(plot.Width-117)));
+        double span=Math.Min(max-min,Math.Max(400,Span*factor));
+        First=Math.Max(min,Math.Min(max-span,First+fraction*(Span-span)));Span=span;
+        if(cache!=null){cache.Dispose();cache=null;}
+        Pick(px);
+    }
     void Pick(int px){
         if(run==null)return;
         double t=First+(px-85)*Span/(plot.Width-117);
@@ -186,7 +197,7 @@ public class Workbench : Form {
         using(var band=new SolidBrush(Color.FromArgb(230,240,255))){
             var start=samples.First(a=>a.Start);
             float top=Y(start.Target*1.05),bottom=Y(start.Target*.95);
-            g.FillRectangle(band,X(start.Time),top,w-32-X(start.Time),bottom-top);
+            if(start.Time<First+Span){float edge=X(Math.Max(First,start.Time));g.FillRectangle(band,edge,top,w-32-edge,bottom-top);}
             target.DashStyle=DashStyle.Dash;
             g.DrawString("Speed (rpm)",Font,muted,16,13);
             g.DrawLine(rpm,155,23,182,23);g.DrawString("Measured",small,muted,188,14);
@@ -208,8 +219,10 @@ public class Workbench : Form {
             g.DrawString("Start",small,muted,16,h-60);
             g.DrawLine(grid,85,h-117,w-32,h-117);
             g.SmoothingMode=SmoothingMode.AntiAlias;
+            g.SetClip(new Rectangle(85,42,w-116,h-82));
             for(int i=1;i<samples.Count;i++){
-                var a=samples[i-1];var b=samples[i];float l=X(a.Time),r=X(b.Time);
+                var a=samples[i-1];var b=samples[i];if(b.Time<First)continue;if(a.Time>First+Span)break;
+                float l=Math.Max(-w,X(a.Time)),r=Math.Min(2*w,X(b.Time));
                 if(b.Time-a.Time>100.000001){
                     g.FillRectangle(Brushes.MistyRose,l,46,r-l,h-87);continue;
                 }
@@ -236,7 +249,7 @@ public class Workbench : Form {
     }
     [STAThread] static void Main(string[] args){
         Application.EnableVisualStyles();
-        if(args.Length==0){Application.Run(new ReviewWindow());return;}
+        if(args.Length==0){var shell=new ReviewWindow();shell.Navigate(0);Application.Run(shell);return;}
         var app=new Workbench();
         app.Shown+=delegate{app.Import(args[0]);};
         Application.Run(app);

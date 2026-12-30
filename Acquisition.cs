@@ -82,7 +82,7 @@ public sealed class AcquisitionWindow:Form {
     }
     Button Btn(string text,int x,int y,int w,EventHandler click){
         var b=Add(new Button{Text=text,FlatStyle=FlatStyle.Flat,BackColor=Teal,ForeColor=Color.White},x,y,w,38);
-        b.FlatAppearance.BorderSize=0;b.Click+=click;return b;
+        Studio.Style(b,text=="Replay CSV");b.Click+=click;return b;
     }
     public AcquisitionWindow(){
         Text="Acquisition | Engineering Workbench";StartPosition=FormStartPosition.CenterParent;
@@ -114,23 +114,41 @@ public sealed class AcquisitionWindow:Form {
         });
         stop=Btn("Stop",764,78,190,delegate{if(active!=null)active.Cancel();});
         state=Add(new Label{Text="Offline. Replay an Encoder CSV or specify a verified serial port.",UseMnemonic=false,AutoEllipsis=true},24,135,930,45);
-        detail=Add(new Label(),24,182,930,32);
-        scope=Add(new Scope(),24,220,930,317);
+        detail=Add(new Label{Text="No active source"},24,166,932,54);
+        scope=Add(new Scope(),24,220,932,317);
         scope.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
         var note=Add(new Label{Text="Last 500 frames   /   Device time in ms   /   Display refresh 10 Hz   /   Capture stops at 100,001 frames.\nSave before closing. Encoder analysis requires at least 32 uniform samples."},24,553,930,52);
         note.Anchor=AnchorStyles.Bottom|AnchorStyles.Left;
+                save.Anchor=audit.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+        stop.ForeColor=Color.Firebrick;state.ForeColor=Studio.Muted;
+        detail.Font=new Font("Consolas",10);detail.ForeColor=Navy;
+        note.ForeColor=Studio.Muted;
+        BackColor=Studio.Surface;
+        state.ForeColor=Studio.Muted;
+        live.Anchor=stop.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+        detail.Anchor=state.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
+        detail.BackColor=Color.White;
+        detail.TextAlign=ContentAlignment.MiddleLeft;
+        detail.Padding=new Padding(14,0,0,0);
         refresh.Tick+=delegate{UpdateView();};Toggle();
         FormClosing+=delegate(object sender,FormClosingEventArgs e){
             if(active!=null){active.Cancel();e.Cancel=true;state.Text="Stopping capture. Review the recording before closing.";return;}
             e.Cancel=!CanDiscard();
         };
     }
+    public event Action ActivityChanged;
+    public bool RecordingActive {get{return active!=null;}}
+    public bool HasRecording {get{return unsaved;}}
+    public bool AllowExit(){
+        if(active!=null){active.Cancel();return false;}
+        return CanDiscard();
+    }
     bool CanDiscard(){
         return !unsaved || MessageBox.Show(this,"Discard the unsaved recording?","Recording",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
     }
     void Toggle(){
         replay.Enabled=live.Enabled=port.Enabled=baud.Enabled=active==null;
-        stop.Enabled=active!=null;save.Enabled=audit.Enabled=active==null && session.Size>0;
+        if(ActivityChanged!=null)ActivityChanged();stop.Enabled=active!=null;save.Enabled=audit.Enabled=active==null && session.Size>0;
     }
     void UpdateView(){
         var tail=session.Tail();scope.Set(tail);
@@ -158,7 +176,7 @@ public sealed class AcquisitionWindow:Form {
             try{
                 using(var file=new FileStream(d.FileName,FileMode.CreateNew,FileAccess.Write))
                 using(var writer=new StreamWriter(file))session.Write(writer,timing);
-                unsaved=false;detail.Text="Saved "+d.FileName;
+                unsaved=false;Toggle();detail.Text="Saved "+d.FileName;
             }catch(Exception ex){MessageBox.Show(this,ex.Message+" Choose a new filename.");}
         }
     }
@@ -169,7 +187,7 @@ public sealed class AcquisitionWindow:Form {
         public void Set(Recording.Frame[] values){frames=values;Invalidate();}
         protected override void OnPaint(PaintEventArgs e){
             var g=e.Graphics;
-            if(frames.Length<2){g.DrawString("Waiting for a time series",Font,Brushes.SlateGray,20,20);return;}
+            if(frames.Length<2){Studio.Empty(g,ClientRectangle,"Ready for input","Replay an encoder CSV or open a verified serial port.");return;}
             long min=frames.Min(f=>f.Count),max=frames.Max(f=>f.Count);
             int mid=Height/2;
             g.DrawString("Encoder counts   "+min+" to "+max,Font,Brushes.Teal,16,9);

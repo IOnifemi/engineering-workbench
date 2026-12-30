@@ -42,7 +42,7 @@ public sealed class ReviewProject {
     }
 }
 
-public class ReviewWindow:Form {
+public partial class ReviewWindow:Form {
     static Color Navy=Color.FromArgb(22,37,57),Teal=Color.FromArgb(0,112,102),Slate=Color.FromArgb(76,96,119),
         Paper=Color.FromArgb(240,244,248),Blue=Color.FromArgb(66,85,183);
     ReviewProject project;
@@ -69,7 +69,8 @@ public class ReviewWindow:Form {
         b.Click+=delegate{try{action();}catch(Exception ex){MessageBox.Show(this,ex.Message,"Evidence review",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};
         return b;
     }
-    Panel header;
+    Panel header,grip;
+    int lowerHeight;
     Button[] tabs;
     Label status,history,section;
     DataGridView grid;
@@ -85,8 +86,9 @@ public class ReviewWindow:Form {
         return b;
     }
     public ReviewWindow(){
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Text="Evidence review   |   Engineering Workbench";Font=new Font("Segoe UI",10);BackColor=Line;ForeColor=Navy;
-        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(1240,780);MinimumSize=new Size(1030,690);
+        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(1240,780);MinimumSize=new Size(1090,750);
         header=Put(this,new Panel{BackColor=Navy},0,0,1240,52);
         header.Paint+=delegate(object o,PaintEventArgs e){
             e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
@@ -94,7 +96,7 @@ public class ReviewWindow:Form {
                 e.Graphics.DrawLines(pen,new[]{new Point(17,28),new Point(24,28),new Point(29,15),new Point(36,37),new Point(41,23),new Point(49,23)});
         };
         Caption(header,"Workbench",58,0,139,52,14,Color.White,true);
-        var file=Cmd(header,"File   ▾",207,8,87,ShowFile);
+        var file=Cmd(header,"File   ▾",1135,8,87,ShowFile);file.Anchor=AnchorStyles.Top|AnchorStyles.Right;
         save=Cmd(header,"Save project",0,8,131,()=>Write(false));
         export=Cmd(header,"Export appendix",0,8,172,()=>Write(true),true);
         foreach(var b in new[]{file,save,export}){
@@ -111,11 +113,11 @@ public class ReviewWindow:Form {
         append=Nav(left,"＋   Add retest",()=>Import(false));append.ForeColor=Accent;
         section=Caption(left,"ENGINEERING TOOLS",18,0,215,24,9,Slate,true);
         tools=new[]{
-            Nav(left,"Drive viewer",delegate{using(var w=new Workbench()){
-                if(project!=null)w.ShowRecording(project.Runs[index],project.Items[index].Name);
-                w.ShowDialog(this);}}),
-            Nav(left,"Encoder analysis",delegate{using(var w=new MotorWindow())w.ShowDialog(this);}),
-            Nav(left,"Acquisition",delegate{using(var w=new AcquisitionWindow())w.ShowDialog(this);})};
+            Nav(left,"Drive viewer",delegate{
+                Navigate(2);if(project!=null)drive.ShowRecording(project.Runs[index],project.Items[index].Name);
+            }),
+            Nav(left,"Encoder analysis",()=>Navigate(3)),
+            Nav(left,"Acquisition",()=>Navigate(4))};
         for(int i=0;i<3;i++){
             int k=i;
             tools[i].Padding=new Padding(38,0,0,0);
@@ -130,6 +132,9 @@ public class ReviewWindow:Form {
         }
         left.Paint+=delegate(object o,PaintEventArgs e){e.Graphics.DrawLine(Pens.LightGray,17,section.Top-14,225,section.Top-14);};
         main=Put(this,new Panel{BackColor=Color.White},246,52,994,728);
+        save.Parent=export.Parent=main;save.Top=export.Top=15;Studio.Style(save);Studio.Style(export,true);
+        status.Parent=left;status.ForeColor=Slate;status.SetBounds(16,4,214,25);
+        history.Top=32;attempts.Top=67;
         title=Caption(main,"Evidence review",24,11,820,41,17,Navy,true);
         info=Caption(main,"File   /   New from CSV",25,51,840,24,10,Slate);
         tracking=Cmd(main,"Speed tracking",24,87,267,delegate{speed=true;RefreshReview();});
@@ -171,13 +176,24 @@ public class ReviewWindow:Form {
             e.Graphics.DrawLine(Pens.Gainsboro,24,tabs[0].Top+38,main.Width-24,tabs[0].Top+38);
             using(var p=new Pen(Accent,3))e.Graphics.DrawLine(p,tabs[page].Left,tabs[page].Top+39,tabs[page].Right,tabs[page].Top+39);
         };
+        grip=Put(main,new Panel{Cursor=Cursors.HSplit,BackColor=Paper},0,0,100,10);
+        grip.Paint+=delegate(object o,PaintEventArgs e){
+            using(var p=new Pen(Slate,2))e.Graphics.DrawLine(p,grip.Width/2-19,5,grip.Width/2+19,5);
+        };
+        grip.MouseMove+=delegate(object o,MouseEventArgs e){
+            if(e.Button!=MouseButtons.Left)return;
+            lowerHeight=main.Height-main.PointToClient(Cursor.Position).Y-5;
+            Arrange();
+        };
+        grip.DoubleClick+=delegate{lowerHeight=0;Arrange();};
         Resize+=delegate{Arrange();};Arrange();Page(0);
-        FormClosing+=delegate(object s,FormClosingEventArgs e){e.Cancel=!Discard();};
+        FormClosing+=delegate(object s,FormClosingEventArgs e){if(capture!=null && !capture.AllowExit()){e.Cancel=true;Navigate(4);return;}e.Cancel=!Discard();};
         append.Enabled=export.Enabled=save.Enabled=sequence.Enabled=tracking.Enabled=notes.Enabled=false;
         try{LoadProject(ReviewProject.Example(),1);}catch(Exception e){info.Text=e.Message;}
+        BuildShell();Navigate(1);
     }
     void State(){
-        status.Text=(dirty?"Unsaved changes":"Local project")+"     /     Pending human review";
+        status.Text=dirty?"Unsaved changes":"Pending human review";
     }
     void Page(int i){
         page=i;grid.Visible=i==0;details.Visible=i==1;notes.Visible=i==2;
@@ -190,20 +206,21 @@ public class ReviewWindow:Form {
             try{action();}catch(Exception e){MessageBox.Show(this,e.Message,"Project");}
         });
         item("New from CSV       Ctrl+N",()=>Import(true));item("Open project         Ctrl+O",OpenProject);
-        item("Save project          Ctrl+S",()=>save.PerformClick());item("Export appendix   Ctrl+E",()=>export.PerformClick());
+        item("Save project          Ctrl+S",()=>{Navigate(1);save.PerformClick();});item("Export appendix   Ctrl+E",()=>{Navigate(1);export.PerformClick();});
         menu.Items.Add(new ToolStripSeparator());
-        item("Load example",delegate{if(Discard())LoadProject(ReviewProject.Example(),1);});
+        item("Load example",delegate{if(Discard()){LoadProject(ReviewProject.Example(),1);Navigate(1);}});
         item("Exit",Close);
         menu.Closed+=delegate{BeginInvoke(new Action(menu.Dispose));};
-        menu.Show(header,207,45);
+        menu.Show(header,header.Width-270,45);
     }
     protected override bool ProcessCmdKey(ref Message m,Keys k){
         try{
-            if(k==(Keys.Control|Keys.S))save.PerformClick();
+            if((k & Keys.Modifiers)==Keys.Control && (int)(k & Keys.KeyCode)>=(int)Keys.D1 && (int)(k & Keys.KeyCode)<=(int)Keys.D5)Navigate((int)(k & Keys.KeyCode)-(int)Keys.D1);
+            else if(k==(Keys.Control|Keys.S)){Navigate(1);save.PerformClick();}
             else if(k==(Keys.Control|Keys.O))OpenProject();
             else if(k==(Keys.Control|Keys.N))Import(true);
-            else if(k==(Keys.Control|Keys.E))export.PerformClick();
-            else if(k==(Keys.Control|Keys.Tab))Page((page+1)%3);
+            else if(k==(Keys.Control|Keys.E)){Navigate(1);export.PerformClick();}
+            else if(route==1 && k==(Keys.Control|Keys.Tab))Page((page+1)%3);
             else if(k==(Keys.Alt|Keys.F))ShowFile();
             else return base.ProcessCmdKey(ref m,k);
         }catch(Exception ex){MessageBox.Show(this,ex.Message,"Project");}
@@ -211,16 +228,17 @@ public class ReviewWindow:Form {
     }
     void Arrange(){
         int w=ClientSize.Width,h=ClientSize.Height;
-        header.Width=w;export.Left=w-190;save.Left=w-332;status.Width=w-655;
+        header.Width=w;export.Left=w-436;save.Left=w-578;status.Width=214;
         left.Height=h-52;main.SetBounds(246,52,w-246,h-52);w=main.Width;h=main.Height;
         section.Top=h-173;
         for(int i=0;i<3;i++)tools[i].SetBounds(6,h-143+i*42,228,38);
         attempts.Height=Math.Max(68,Math.Min(12,Math.Max(3,attempts.Items.Count))*68);
         attempts.Height=Math.Min(attempts.Height,(h-300)/68*68);
         append.SetBounds(5,attempts.Bottom+6,227,38);
-        title.Width=info.Width=context.Width=w-48;
-        int bottom=h-Math.Min(258,Math.Max(185,h/3));
-        chart.SetBounds(8,182,w-16,bottom-186);
+        title.Width=w-367;info.Width=context.Width=w-48;
+        int bottom=h-(lowerHeight==0?Math.Min(258,Math.Max(185,h/3)):Math.Max(160,Math.Min(h-376,lowerHeight)));
+        grip.SetBounds(24,bottom-10,w-48,10);
+        chart.SetBounds(8,182,w-16,bottom-192);
         for(int i=0;i<3;i++)tabs[i].SetBounds(24+i*140,bottom,140,37);
         foreach(Control c in new Control[]{grid,details,notes})c.SetBounds(24,bottom+49,w-48,h-bottom-60);
         main.Invalidate();left.Invalidate();
@@ -230,6 +248,7 @@ public class ReviewWindow:Form {
         grid.RowCount=0;project=p;loading=true;notes.Text=p.Note;loading=false;dirty=false;
         title.Text=p.Title;append.Enabled=export.Enabled=save.Enabled=sequence.Enabled=tracking.Enabled=notes.Enabled=true;
         attempts.Items.Clear();foreach(var entry in p.Items)attempts.Items.Add(entry.Name);
+        if(drive!=null)drive.ShowRecording(p.Runs[selected],p.Items[selected].Name);
         history.Text="RUN HISTORY     /     "+p.Items.Count; Arrange();attempts.SelectedIndex=selected;State();
     }
     void Import(bool first){
@@ -240,7 +259,7 @@ public class ReviewWindow:Form {
             string name=Path.GetFileNameWithoutExtension(d.FileName);
             var p=first?new ReviewProject{Title=name.Substring(0,Math.Min(100,name.Length))}:project;
             p.Add(Path.GetFileName(d.FileName),File.ReadAllBytes(d.FileName));
-            LoadProject(p,p.Items.Count-1);dirty=true;State();
+            LoadProject(p,p.Items.Count-1);Navigate(1);dirty=true;State();
         }
     }
     void OpenProject(){
@@ -248,7 +267,7 @@ public class ReviewWindow:Form {
         using(var d=new OpenFileDialog{Filter="Workbench project|*.ewp"}){
             if(d.ShowDialog(this)!=DialogResult.OK)return;
             if(new FileInfo(d.FileName).Length>24000000)throw new IOException("Project exceeds size limit.");
-            var p=ReviewProject.Restore(File.ReadAllText(d.FileName));LoadProject(p,p.Items.Count-1);
+            var p=ReviewProject.Restore(File.ReadAllText(d.FileName));LoadProject(p,p.Items.Count-1);Navigate(1);
         }
     }
     void Write(bool report){

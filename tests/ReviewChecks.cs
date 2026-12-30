@@ -19,6 +19,40 @@ class ReviewChecks{
         try{p.Add("copy.csv",p.Runs[0].Source);throw new Exception("duplicate");}catch(InvalidDataException){Verify(p.Items.Count==3,"duplicate rejection");}
         using(var w=new ReviewWindow()){
             w.StartPosition=FormStartPosition.Manual;w.Location=new Point(-10000,-10000);w.ShowInTaskbar=false;w.Show();Application.DoEvents();
+            foreach(int route in new[]{0,2,3,4,1}){
+                w.Navigate(route);Application.DoEvents();
+                using(var bmp=new Bitmap(w.Width,w.Height)){
+                    w.DrawToBitmap(bmp,new Rectangle(Point.Empty,w.Size));
+                    bmp.Save("bin/studio"+route+".png");
+                }
+                Verify(w.ActivePage==route,"workspace route "+route);
+            }
+            var viewer=w.Controls.OfType<Workbench>().Single();
+            var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            var zoom=typeof(Workbench).GetMethod("Zoom",flags);
+            var span=typeof(Workbench).GetField("Span",flags);
+            var full=(double)span.GetValue(viewer);
+            zoom.Invoke(viewer,new object[]{500,.65});
+            Verify((double)span.GetValue(viewer)<full,"drive plot zoom");
+            zoom.Invoke(viewer,new object[]{500,double.PositiveInfinity});
+            Verify((double)span.GetValue(viewer)==full,"drive plot fit");
+            var originalSize=w.Size;
+            w.Size=w.MinimumSize;
+            foreach(int route in new[]{0,2,3,4,1}){
+                w.Navigate(route);Application.DoEvents();
+                using(var bmp=new Bitmap(w.Width,w.Height)){
+                    w.DrawToBitmap(bmp,new Rectangle(Point.Empty,w.Size));bmp.Save("bin/small"+route+".png");
+                }
+                if(route>=2){
+                    var pane=w.Controls.OfType<Form>().Single(a=>a.Visible);
+                    Verify(pane.Controls.OfType<Button>().Where(b=>b.Visible).All(b=>pane.ClientRectangle.Contains(b.Bounds)),"compact tool controls "+route);
+                }
+            }
+            w.Navigate(3);
+            var scale=w.Controls.OfType<MotorWindow>().Single().Controls.OfType<NumericUpDown>().Single();
+            scale.Value=1234;w.Navigate(4);w.Navigate(3);
+            Verify(scale.Value==1234,"retain analysis settings");
+            w.Navigate(1);w.Size=originalSize;
             var list=w.Controls.OfType<Panel>().SelectMany(a=>a.Controls.OfType<ListBox>()).Single();
             Verify(list.SelectedIndex==1,"retest selected");
             var controls=w.Controls.OfType<Panel>().SelectMany(a=>a.Controls.OfType<Control>());

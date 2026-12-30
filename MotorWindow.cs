@@ -85,7 +85,7 @@ public sealed class MotorWindow : Form {
     Button ButtonAt(string caption,int x,int y,int width,EventHandler click,bool primary=false) {
         var b=Place(new Button{Text=caption,FlatStyle=FlatStyle.Flat,BackColor=primary?Teal:Color.White,
             ForeColor=primary?Color.White:Navy,Cursor=Cursors.Hand,AutoEllipsis=true,UseMnemonic=false},x,y,width,36);
-        b.FlatAppearance.BorderSize=0;
+        Studio.Style(b,primary);
         b.Click+=click;
         return b;
     }
@@ -122,6 +122,13 @@ public sealed class MotorWindow : Form {
         graph.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
         legend=TextLine("",24,644,1022,44,10,Grey);
         legend.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom;
+        BackColor=Studio.Surface;
+        example.Anchor=samples.Anchor=summary.Anchor=residual.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+        metrics.Anchor=feedback.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;
+        metrics.ForeColor=Studio.Ink;
+        source.Width=832;
+        residual.BackColor=Studio.Surface;
+        legend.Font=new Font("Segoe UI",10);
         ResetStudy();
     }
     void Choose(bool second) {
@@ -250,8 +257,7 @@ public sealed class MotorWindow : Form {
         protected override void OnPaint(PaintEventArgs e){
             Graphics g=e.Graphics;
             if(data==null){
-                TextRenderer.DrawText(g,"Select recordings or load the synthetic example",Font,ClientRectangle,Grey,
-                    TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+                Studio.Empty(g,ClientRectangle,"Ready for analysis","Choose a recording or load the synthetic example.");
                 return;
             }
             var c=data.Display;var fit=data.Fit;
