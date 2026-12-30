@@ -1,35 +1,46 @@
-# Controls and automation engineering workbench
+# Engineering workbench delivery plan
 
-The first release answers one question from recorded evidence. When a machine misses a requirement, which command, permissive or measured response explains the result?
+## First engineering question
 
-## First end-to-end workflow
+Did a drive start with permission, reach the requested speed by its deadline and hold it? If it failed, show the command, permissive, measured speed and controller output together with the exact failing samples. Reuse the same requirement and evidence format across model, software, processor, HIL and bench runs.
 
-Select a subsystem and a requirement, map tags from an exported log, and run a verification procedure. Show the command, permissives, setpoint and measured response on one time axis. Select a failed check to jump to its evidence. Export the result with requirement revision, source file hash, signal mapping, units, thresholds and algorithm version. Preserve raw samples.
+Start with one encoder-equipped DC motor. It exercises calibration, identification, control, sequencing and traceability before vehicle steering or SLAM complicate diagnosis. See [lab register](LAB.md) for hardware gates.
 
-For an illustrative speed loop, require the drive-ready signal before a start command. After a valid start, require measured speed to enter a configured band around the target by a deadline and remain there for a dwell period. Report sequence and tracking checks separately. Missing evidence yields inconclusive. These are example checks, not equipment settings.
+## Architecture
 
-## Scope and environment
+- A versioned JSON project links subsystem, interface, requirement revision, I/O mapping, units, calibration, test procedure and verdict. Mark results stale when linked inputs change.
+- A standalone local HTML/JavaScript viewer imports CSV and JSON without a server for the first increment. Keep analysis independent of rendering. Use a local acquisition process later for device access and timestamped streaming to the viewer. Select its runtime after checking the intended host. Keep replay usable without it.
+- Each data source implements identify, capabilities, configure, start, read and stop. Separate recording, deployment and command permissions. Default to replay. Do not expose a generic device-write interface.
+- A portable C controller owns initialization, one fixed-period step and reset. Isolate hardware timers, encoder capture, PWM and watchdog behind a target adapter. The target owns deadlines and output disable. Windows handles experiment setup, visualization and evidence.
+- Preserve original data, sample sequence, device ticks, time base, host receipt time, units, quality flags and configuration hash. Use a common marker or measured clock mapping for multiple devices. If timing uncertainty can change a verdict, return inconclusive.
+- Evaluate full-resolution data. Use bounded queues, count lost frames, decimate only for plots and make imports cancellable. Derive sample period from measured dynamics and validate transport capacity before selecting telemetry rate.
 
-Use a local Windows desktop UI over a separate, deterministic analysis library. Start with CSV and versioned JSON project files. Use C# and WPF provisionally, verify build tools before adopting a compiler target. No resident service, cloud dependency or required MATLAB license. Bound plot memory with display downsampling, run checks on full-resolution samples.
+## Increment sequence and independent acceptance
 
-MATLAB R2026a, AutoCAD 2027, NI-VISA and LabVIEW runtime components were detected. MATLAB folders suggest Simulink, Stateflow, Control System Toolbox, System Composer and Simulink Test. Verify licenses before making integrations depend on them. No specific controller or instrument confirmed. Document model, firmware, transport, available export and time base before selecting an adapter.
-
-## Delivery sequence
-
-| Increment | Claude delivers | Manager verifies before merge |
+| Stage | Deliverable | Exit test |
 | --- | --- | --- |
-| 1. Project and signal mapping | Subsystem, interfaces, requirement IDs and revisions, I/O direction, physical units and CSV mapping with preview | Round-trip a project, reject duplicate tags and ambiguous units, flag timestamp reversals and gaps with row numbers |
-| 2. Sequence verification | Event timeline and command/permissive checks with links to raw rows | Hand-labelled traces for valid, early, simultaneous and missing events. Do not infer order within a single timestamp |
-| 3. Control response | Aligned plots, tracking error, overshoot and time in tolerance for a selected step | Compare rising and falling steps with hand calculations. Test zero step, irregular sampling, missing dwell and exact threshold boundaries |
-| 4. Traceability and review | Requirement-to-test matrix, evidence report and comparison of two runs | Repeat a run from saved inputs, reproduce verdicts, mark stale results after a requirement or mapping change |
-| 5. Bench integration | One read-only adapter chosen from confirmed equipment, plus recorded replay | Compare capture against a known export. Test disconnect, timeout and recovery. No command writes or automatic device scans |
+| 1. Offline evidence viewer | Map a log to one requirement, plot synchronized signals, navigate violations and export a verdict with source hash and revision | Pass the fixture contract below, reject malformed units and timestamps, reopen an export and reproduce verdicts |
+| 2. Instrumentation and identification | Import board or scope data, convert counts to shaft speed, estimate delay and dynamics from recorded excitation | Verify calibration against known counts, split estimation and validation runs, compare held-out residuals with a baseline and document operating range. If no motor logs exist, qualify capture first under the lab gates |
+| 3. Model-in-the-loop (MIL) | Simulink reference controller and identified plant with saturation, disturbance and feedback loss cases | Freeze parameters, test vectors, sample period, limits and tolerances before comparing runs. Verify tracking, recovery and disable behavior. Check MATLAB licenses first |
+| 4. Software-in-the-loop (SIL) | Compile portable controller C on host and replay identical vectors against the plant | Compare every output and state transition with MIL within documented numeric tolerances. Test reset, saturation and anti-windup. A native C harness avoids requiring code generation |
+| 5. Processor-in-the-loop (PIL) | Execute controller on Nucleo with host-supplied vectors and actuator outputs disabled | Compare with SIL, log target cycle times, verify resets and dropped-frame handling. Host pacing does not prove real-time operation |
+| 6. Hardware-in-the-loop (HIL) | Nucleo runs production control I/O against an F407 real-time plant emulator. Capture PWM and return synthesized encoder edges. No motor attached | Qualify interfaces first. Use the scope to measure loop timing and jitter. Require zero missed deadlines over a declared run, correct direction and count, and expected disable response to feedback loss. Use BCIT only if available and compatible |
+| 7. Physical validation and automation | Run the secured motor bench after readiness review. Correlate LOGO! permissive events with controller telemetry | Compare bench and HIL results under matched conditions, record model error and verify independent stop. Report sequencing separately from speed tracking |
+| 8. Vehicle reuse | Apply the same evidence model to Jetson propulsion, steering and LiDAR recordings | Verify time alignment and dropped-scan reporting on archived runs before a separate motion review |
 
-An increment is done when a user can demonstrate it, fixtures pass independently, limitations are recorded and a clean checkout reproduces the result. First usable release covers increments 1 through 4. Defer full diagram editors, PLC code generation and live control.
+## First Claude assignment
 
-## Team and resource limits
+Build only offline import, timeline, checks and export. No device access or new packages. Use synthetic fixtures clearly labelled as such. The manager supplies expected results and reviews boundary cases independently.
 
-Manager owns scope, fixtures, acceptance and Git checkpoints. Assign Claude one bounded change at a time. Review the diff and rerun relevant tests before committing. Stop at provider warnings or two failed attempts and record the blocker. Quota remaining is unknown.
+CSV columns are time_ms, ready, start, target_rpm, measured_rpm and duty_pct. For this fixture only, use 100 ms samples, a start edge at 100 ms, target 1000 rpm, inclusive band 950 to 1050 rpm, entry by 500 ms after start and continuous sampled dwell of 300 ms. Require ready high before and at start. Evaluate deadline at entry and confirm dwell afterward. These values are test data only.
 
-On the i7-6700 with 32 GB RAM, benchmark a 100,000-row, eight-channel file first. Provisional goals are under five seconds to first plot, below 500 MiB peak working set and cancellable import. Record timings and memory before increasing scale. Run optional MATLAB comparisons separately.
+- Ready high from 0 ms, first in-band at 600 ms and still in band through 900 ms yields two passes.
+- Ready low at start yields sequence fail. A simultaneous ready and start rise yields inconclusive ordering.
+- First entry at 700 ms with full evidence through 1000 ms fails tracking. A band exit at 800 ms following entry at 600 ms also fails if no earlier qualifying interval exists.
+- Missing 700 ms sample during the only possible dwell or recording ending at 800 ms yields inconclusive tracking. Reject duplicate or decreasing timestamps. Preserve raw row references.
 
-Use git diff --check, git status --short --branch and git fsck --full before handoff. Verify release builds in a fresh local clone. Local history has no remote backup.
+## Management and release
+
+One Claude assignment at a time. Manager checks scope, independently runs tests, reviews diffs and commits accepted work. Stop at usage warnings or two failed attempts and record the blocker. No recurring agents. Benchmark 100,000 rows on the actual host, aiming for first plot under five seconds and less than 500 MiB incremental memory. Run MATLAB separately. Record measured results before raising load.
+
+Track code, schemas, fixtures, requirements and small reference outputs in Git. Keep large captures outside Git with hashed manifests. Run git diff --check, git status --short --branch and git fsck --full. Reproduce releases from a fresh clone. No remote backup configured.
