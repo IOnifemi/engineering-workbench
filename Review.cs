@@ -9,12 +9,24 @@ using System.Web.Script.Serialization;
 public sealed class ReviewProject {
     public class Item {public string Name,Hash,Content;}
     public string Title,Note="",Revision="DRIVE-01/1.0";
+    public Criteria Rule=Criteria.Default();
+    public List<PreviousCriteria> History=new List<PreviousCriteria>();
+    public List<Run> Evaluate(Criteria next){
+        next.Validate();
+        return Runs.Select(r=>Run.Evaluate(r.Source,next)).ToList();
+    }
+    public void Revise(Criteria next){
+        if(next.Revision!=Rule.Revision+1 || next.Same(Rule))throw new InvalidDataException("Expected a changed rule with the next revision.");
+        var updated=Evaluate(next);
+        History.Add(new PreviousCriteria{Rule=Rule,Results=Runs.Select((r,i)=>Items[i].Name+" ["+r.Hash+"]   Start "+r.Sequence.Verdict+" / Speed "+r.Tracking.Verdict).ToArray()});
+        Rule=next;Runs=updated;Revision="DRIVE-02";
+    }
     public List<Item> Items=new List<Item>();
     [ScriptIgnore] public List<Run> Runs=new List<Run>();
     static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=24000000};}
     public void Add(string name,byte[] raw){
         if(raw.Length>1048576 || Runs.Count>=12)throw new InvalidDataException("Limit: 12 recordings, 1 MiB each.");
-        var r=Run.FromBytes(raw);
+        var r=Run.Evaluate(raw,Rule);
         if(Runs.Any(a=>a.Hash==r.Hash))throw new InvalidDataException("This exact recording is already in the project.");
         Runs.Add(r);
         Items.Add(new Item{Name=name,Hash=r.Hash,Content=Convert.ToBase64String(raw)});
@@ -22,10 +34,20 @@ public sealed class ReviewProject {
     public string Serialize(){return Json().Serialize(this);}
     public static ReviewProject Restore(string json){
         var p=Json().Deserialize<ReviewProject>(json);
-        if(p==null || p.Revision!="DRIVE-01/1.0" || p.Items==null || p.Items.Count<1 || p.Items.Count>12 ||
+        if(p==null || (p.Revision!="DRIVE-01/1.0" && p.Revision!="DRIVE-02") || p.Items==null || p.Items.Count<1 || p.Items.Count>12 ||
             String.IsNullOrWhiteSpace(p.Title) || p.Title.Length>100 || p.Note==null || p.Note.Length>2000)
             throw new InvalidDataException("Invalid project or unsupported rule revision.");
-        var clean=new ReviewProject{Title=p.Title,Note=p.Note};
+        if(p.Rule==null || p.History==null || p.Rule.Revision!=p.History.Count+1 ||
+            (p.Revision=="DRIVE-01/1.0" && (!p.Rule.Same(Criteria.Default()) || p.Rule.Revision!=1)) ||
+            (p.Revision=="DRIVE-02" && p.Rule.Revision<2))throw new InvalidDataException("Invalid criteria history.");
+        p.Rule.Validate();
+        for(int i=0;i<p.History.Count;i++){
+            var h=p.History[i];
+            if(h==null || h.Rule==null || h.Rule.Revision!=i+1 || h.Results==null || h.Results.Length>p.Items.Count)
+                throw new InvalidDataException("Invalid historical results.");
+            h.Rule.Validate();
+        }
+        var clean=new ReviewProject{Title=p.Title,Note=p.Note,Rule=p.Rule,History=p.History,Revision=p.Revision};
         foreach(var item in p.Items){
             if(item==null || String.IsNullOrWhiteSpace(item.Name) || item.Name.Length>260)throw new InvalidDataException("Invalid recording name.");
             clean.Add(item.Name,Convert.FromBase64String(item.Content));
@@ -33,7 +55,7 @@ public sealed class ReviewProject {
         }
         return clean;
     }
-    public string Report(){return Appendix.Render(Title,Items.Select(x=>x.Name).ToArray(),Runs.ToArray(),Note);}
+    public string Report(){return Appendix.Render(Title,Items.Select(x=>x.Name).ToArray(),Runs.ToArray(),Note,History);}
     public static ReviewProject Example(){
         var p=new ReviewProject{Title="P-204   /   Pump drive FAT   (synthetic)"};
         foreach(string f in new[]{"Late.csv","Nominal.csv","Gap.csv"})
@@ -143,6 +165,15 @@ public partial class ReviewWindow:Form {
             b.Height=40;b.TextAlign=ContentAlignment.MiddleLeft;b.Padding=new Padding(8,0,0,0);
             b.FlatAppearance.BorderColor=Accent;
         }
+        var edit=Cmd(main,"Edit criteria",main.Width-181,87,157,delegate{
+            if(project==null)return;
+            using(var d=new CriteriaEditor(project)){
+                if(d.ShowDialog(this)!=DialogResult.OK)return;
+                project.Revise(d.Proposal);dirty=true;State();attempts.Invalidate();RefreshReview();
+                if(drive!=null)drive.ShowRecording(project.Runs[index],project.Items[index].Name);
+            }
+        });
+        edit.Anchor=AnchorStyles.Top|AnchorStyles.Right;Studio.Style(edit);
         context=Caption(main,"",26,134,850,47,10,Navy);
         chart=Put(main,new ReviewPlot(),10,182,965,287);
         details=Caption(main,"",24,526,900,100,10,Navy);
@@ -300,14 +331,14 @@ public partial class ReviewWindow:Form {
         if((e.State&DrawItemState.Focus)!=0 && attempts.Focused)e.DrawFocusRectangle();
     }
     static string AtDeadline(Run r){
-        double t=r.Samples.First(a=>a.Start).Time+500;
+        double t=r.Samples.First(a=>a.Start).Time+r.Rule.Deadline;
         var s=r.Samples.FirstOrDefault(a=>Math.Abs(a.Time-t)<.00001);
         return s==null?"no sample":s.Measured.ToString("G6")+" rpm";
     }
     void RefreshReview(){
         if(project==null)return;
         Run r=project.Runs[index],original=project.Runs[0];
-        info.Text="DRIVE-01    /    Rev 1.0      •      "+project.Items[index].Name+"      •      "+r.Samples.Count+" samples      •      100 ms interval";
+        info.Text=r.Rule.Label()+"      •      "+project.Items[index].Name+"      •      "+r.Samples.Count+" samples      •      100 ms interval";
         sequence.Text="Start permissive      ·      "+r.Sequence.Verdict;
         tracking.Text="Speed tracking      ·      "+r.Tracking.Verdict;
         sequence.ForeColor=Tone(r.Sequence.Verdict);tracking.ForeColor=Tone(r.Tracking.Verdict);
@@ -317,7 +348,7 @@ public partial class ReviewWindow:Form {
         sequence.BackColor=speed?Color.White:Color.FromArgb(231,241,249);
         main.Invalidate();
         var c=speed?r.Tracking:r.Sequence;var sample=r.Samples[c.Index];
-        context.Text=(speed?"Speed within 5% by 500 ms, held for 300 ms":"Ready high before and at the start edge")+"     /     "+(index==0?"Original":("Original "+(speed?original.Tracking:original.Sequence).Verdict+"   →   Retest "+index+" "+c.Verdict));
+        context.Text=(speed?r.Rule.Tracking():r.Rule.Sequence())+"     /     "+(index==0?"Original":("Original "+(speed?original.Tracking:original.Sequence).Verdict+"   →   Retest "+index+" "+c.Verdict));
         if(speed){
             double target=r.Samples.First(a=>a.Start).Target;
             context.Text+="\r\nAt deadline:  "+AtDeadline(r)+"   /   Target "+target.ToString("G6")+" rpm";
@@ -350,7 +381,7 @@ public sealed class ReviewPlot:Control {
         if(current==null || e.X<78 || e.X>Width-41 || Picked==null)return;
         double start=current.Samples.First(s=>s.Start).Time;
         double focus=current.Samples[at].Time-start;
-        double min=Math.Min(-100,focus),max=Math.Max(1000,focus);
+        double min=Math.Min(speed?-100:-current.Rule.ReadyLead,focus),max=Math.Max(speed?Math.Max(1000,current.Rule.Deadline+current.Rule.Dwell+100):1000,focus);
         double t=start+min+(max-min)*(e.X-78)/(Width-119);
         int a=0,b=current.Samples.Count-1;
         while(a<b){
@@ -369,10 +400,10 @@ public sealed class ReviewPlot:Control {
         double target=current.Samples.First(s=>s.Start).Target;
         double reference=baseline.Samples.First(s=>s.Start).Time;
         double focus=current.Samples[at].Time-start;
-        double min=Math.Min(-100,focus),max=Math.Max(1000,focus);
+        double min=Math.Min(speed?-100:-current.Rule.ReadyLead,focus),max=Math.Max(speed?Math.Max(1000,current.Rule.Deadline+current.Rule.Dwell+100):1000,focus);
         double low=0,high=3.2;
         if(speed){
-            high=target*1.16;
+            high=target*(1.11+(double)current.Rule.Band/100);
             foreach(var run in new[]{current,baseline}){
                 double edge=run==current?start:reference;
                 foreach(var s in run.Samples.Where(a=>a.Time-edge>=min && a.Time-edge<=max)){
@@ -393,8 +424,8 @@ public sealed class ReviewPlot:Control {
                 g.DrawLine(other,191,23,222,23);g.DrawString(speed?"Original rpm":"Start",Font,Brushes.DarkSlateGray,230,12);
             }
             var cursor=current.Samples[at];g.DrawString(String.Format("Row {0}    {1:g6} ms from start    {2:g5} rpm",cursor.Row,focus,cursor.Measured),Font,Brushes.DarkSlateGray,353,12);
-            if(Width>830 && speed){g.FillRectangle(band,Width-180,15,26,13);g.DrawString("Target ±5%",Font,Brushes.SlateGray,Width-145,12);}
-            if(speed)g.FillRectangle(band,x(0),y(target*1.05),x(max)-x(0),y(target*.95)-y(target*1.05));
+            if(Width>830 && speed){g.FillRectangle(band,Width-180,15,26,13);g.DrawString("Target ±"+current.Rule.Band+"%",Font,Brushes.SlateGray,Width-145,12);}
+            if(speed)g.FillRectangle(band,x(0),y(target*(1+(double)current.Rule.Band/100)),x(max)-x(0),y(target*(1-(double)current.Rule.Band/100))-y(target*(1+(double)current.Rule.Band/100)));
             for(int i=0;i<=4;i++){
                 double v=low+i*(high-low)/4;
                 if(!speed){if(i>3)break;v=i;}
@@ -404,7 +435,7 @@ public sealed class ReviewPlot:Control {
                 double i=min==-100 && max==1000 ? tick*200 : min+(max-min)*tick/5;
                 g.DrawLine(grid,x(i),52,x(i),Height-46);g.DrawString(i.ToString("G4"),Font,Brushes.SlateGray,x(i)-12,Height-36);
             }
-            if(speed){g.DrawLine(guide,x(500),48,x(500),Height-46);if(x(500)<Width-135)g.DrawString("Deadline",Font,Brushes.DarkSlateBlue,x(500)+6,45);if(min==-100 && max==1000)g.DrawString("500",Font,Brushes.DarkSlateBlue,x(500)-12,Height-36);}
+            if(speed){g.DrawLine(guide,x(current.Rule.Deadline),48,x(current.Rule.Deadline),Height-46);if(x(current.Rule.Deadline)<Width-135)g.DrawString("Deadline",Font,Brushes.DarkSlateBlue,x(current.Rule.Deadline)+6,45);if(min==-100 && max==1000 && current.Rule.Deadline%200!=0)g.DrawString(current.Rule.Deadline.ToString(),Font,Brushes.DarkSlateBlue,x(current.Rule.Deadline)-12,Height-36);}
             Action<Run,double,Pen,Func<Sample,double>> trace=(run,edge,pen,value)=>{
                 for(int i=1;i<run.Samples.Count;i++){
                     var a=run.Samples[i-1];var b=run.Samples[i];

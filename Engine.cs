@@ -28,9 +28,11 @@ public class Run
     public string Hash;
     public byte[] Source;
 
-    // Fixture requirement values from PLAN.md. Test data only.
-    const double PeriodMs = 100, DeadlineMs = 500, DwellMs = 300;
-    const double BandPercent = 5;       // 950 to 1050 rpm at a 1000 rpm target, inclusive
+    public Criteria Rule {get;private set;}
+    const double PeriodMs=100;
+    double DeadlineMs {get{return Rule.Deadline;}}
+    double DwellMs {get{return Rule.Dwell;}}
+    double BandPercent {get{return (double)Rule.Band;}}
     const double TimeToleranceMs = 1e-6;
 
     const string Pass = "PASS", Fail = "FAIL", Inconclusive = "INCONCLUSIVE";
@@ -45,13 +47,18 @@ public class Run
 
     public static Run FromBytes(byte[] bytes, System.Threading.CancellationToken token=default(System.Threading.CancellationToken))
     {
-        Run run = new Run { Source = bytes };
+        return Evaluate(bytes,Criteria.Default(),token);
+    }
+
+    public static Run Evaluate(byte[] bytes,Criteria rule,System.Threading.CancellationToken token=default(System.Threading.CancellationToken)){
+        rule.Validate();
+        Run run = new Run { Source = bytes, Rule=rule };
         using (SHA256 sha = SHA256.Create())
             run.Hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
         run.Samples = Parse(bytes,token);
         int start = FindStart(run.Samples);
-        run.Sequence = CheckSequence(run.Samples, start);
-        run.Tracking = CheckTracking(run.Samples, start);
+        run.Sequence = run.CheckSequence(run.Samples, start);
+        run.Tracking = run.CheckTracking(run.Samples, start);
         return run;
     }
 
@@ -165,7 +172,7 @@ public class Run
         return i > 0 && s[i].Time - s[i - 1].Time > PeriodMs + TimeToleranceMs;
     }
 
-    static Check CheckSequence(List<Sample> s, int start)
+    Check CheckSequence(List<Sample> s, int start)
     {
         if (GapBefore(s, start))
             return Result(Inconclusive, "Samples are missing before the start edge, so ready at the edge is unknown.", start);
@@ -173,10 +180,15 @@ public class Run
             return Result(Fail, "Ready was low at the start edge.", start);
         if (!s[start - 1].Ready)
             return Result(Inconclusive, "Ready and start rose in the same sample, so their order is unknown.", start);
-        return Result(Pass, "Ready was high before and at the start edge.", start);
+        for(int offset=2;offset<=Rule.ReadyLead/100;offset++){
+            int i=start-offset;
+            if(i<0 || GapBefore(s,i+1))return Result(Inconclusive,"Insufficient continuous pre-start data.",start);
+            if(!s[i].Ready)return Result(Fail,"Ready was low during the required lead time.",i);
+        }
+        return Result(Pass, Rule.Sequence()+".", start);
     }
 
-    static Check CheckTracking(List<Sample> s, int start)
+    Check CheckTracking(List<Sample> s, int start)
     {
         double target = s[start].Target;
         double tolerance = target * (BandPercent / 100);
@@ -231,7 +243,7 @@ public class Run
         return Result(Fail, "No qualifying interval began by the deadline.", late);
     }
 
-    static bool CanQualify(double first, double last, double deadline)
+    bool CanQualify(double first, double last, double deadline)
     {
         return first <= deadline && last - first >= DwellMs - TimeToleranceMs;
     }

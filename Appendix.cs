@@ -5,7 +5,7 @@ using System.Text;
 
 public static class Appendix
 {
-    const string Revision = "DRIVE-01 1.0";
+
 
     const string Style =
         "body{font:10pt/1.4 'Segoe UI',Arial,sans-serif;color:#17283d;max-width:180mm;margin:24px auto;padding:0 16px}" +
@@ -21,7 +21,7 @@ public static class Appendix
 
     // runs[0] is the original run; later entries are further attempts, oldest first, in the order supplied.
     // names[i] is the source filename of runs[i].
-    public static string Render(string project, string[] names, Run[] runs, string note)
+    public static string Render(string project, string[] names, Run[] runs, string note, System.Collections.Generic.List<PreviousCriteria> history=null)
     {
         if (names == null) throw new ArgumentNullException("names");
         if (runs == null) throw new ArgumentNullException("runs");
@@ -30,6 +30,7 @@ public static class Appendix
         foreach (Run run in runs)
             if (run == null) throw new ArgumentException("Runs must not contain null.", "runs");
 
+        var rule=runs[0].Rule;
         StringBuilder h = new StringBuilder();
         h.Append("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">")
          .Append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">")
@@ -38,18 +39,26 @@ public static class Appendix
 
         h.Append("<h1>Drive verification evidence appendix</h1>")
          .Append("<p><b>Project:</b> ").Append(E(project)).Append("</p>")
-         .Append("<p><b>Requirement revision:</b> ").Append(Revision).Append(" &nbsp; <b>Human review:</b> PENDING</p>")
+         .Append("<p><b>Requirement revision:</b> ").Append(E(rule.Label())).Append(" &nbsp; <b>Human review:</b> PENDING</p>")
          .Append("<p>Verdicts are computed from the recorded samples. They are not an acceptance decision, sign-off or certification.</p>\n");
         if (!string.IsNullOrEmpty(note))
             h.Append("<h2>Note</h2><p class=\"note\">").Append(E(note)).Append("</p>\n");
 
-        h.Append("<h2>Fixed criteria</h2><p>Fixed example criteria of this revision. All limits are inclusive.</p><ul>")
-         .Append("<li><b>Start permissive:</b> ready high in the sample immediately before the rising start edge and at the edge.</li>")
-         .Append("<li><b>Speed tracking:</b> measured speed enters target &plusmn;5% no later than 500 ms after the start edge ")
-         .Append("and stays in that band for at least 300 ms of consecutive samples.</li>")
+        h.Append("<h2>Active criteria</h2><p> All limits are inclusive.</p><ul>")
+         .Append("<li><b>Start permissive:</b> ").Append(E(rule.Sequence())).Append(".</li>")
+         .Append("<li><b>Speed tracking:</b> measured speed enters target &plusmn;").Append(rule.Band).Append("% no later than ").Append(rule.Deadline).Append(" ms after the start edge ")
+         .Append("and stays in that band for at least ").Append(rule.Dwell).Append(" ms of consecutive samples.</li>")
          .Append("<li><b>Sampling:</b> 100 ms period (time tolerance 0.000001 ms). Exactly one rising start edge; positive, constant target from that edge.</li>")
          .Append("<li><b>INCONCLUSIVE:</b> missing samples, a truncated recording or unknown event order prevent a PASS or FAIL.</li></ul>\n");
 
+        if(history!=null && history.Count>0){
+            h.Append("<h2>Superseded revisions</h2><p>Historical results only. The active criteria govern the following attempt summary.</p>");
+            foreach(var prev in history){
+                h.Append("<p><b>").Append(E(prev.Rule.Label())).Append("</b> &mdash; ").Append(E(prev.Rule.Tracking())).Append(". ").Append(E(prev.Rule.Sequence())).Append(".</p><ul>");
+                foreach(string result in prev.Results)h.Append("<li>").Append(E(result)).Append("</li>");
+                h.Append("</ul>");
+            }
+        }
         h.Append("<h2>Attempt summary</h2><table><thead><tr><th>Attempt</th><th>File</th><th>Start permissive</th><th>Speed tracking</th></tr></thead><tbody>");
         for (int i = 0; i < runs.Length; i++)
         {

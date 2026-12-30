@@ -17,6 +17,39 @@ class ReviewChecks{
         Verify(q.Runs.All(r=>q.Report().Contains(r.Hash)) && !q.Report().Contains("<script>") && q.Report().Contains("PENDING"),"review state and safe notes");
         try{ReviewProject.Restore(saved.Replace(p.Items[1].Hash,"broken"));throw new Exception("hash failure");}catch(InvalidDataException){Verify(true,"hash rejection");}
         try{p.Add("copy.csv",p.Runs[0].Source);throw new Exception("duplicate");}catch(InvalidDataException){Verify(p.Items.Count==3,"duplicate rejection");}
+        var rules=ReviewProject.Example();
+        var legacy=new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {rules.Title,rules.Note,rules.Items,rules.Revision});
+        Verify(ReviewProject.Restore(legacy).Rule.Same(Criteria.Default()),"legacy project loads original criteria");
+        var proposed=Criteria.Default();proposed.Revision=2;proposed.Id="PUMP-17";proposed.Deadline=600;
+        Verify(rules.Evaluate(proposed)[0].Tracking.Verdict=="PASS" && rules.Runs[0].Tracking.Verdict=="FAIL","preview preserves original");
+        rules.Revise(proposed);
+        var restored=ReviewProject.Restore(rules.Serialize());
+        Verify(restored.History[0].Results[0].Contains("Speed FAIL") && restored.Runs[0].Tracking.Verdict=="PASS","saved revision retains prior failure");
+        Verify(restored.Report().Contains("PUMP-17 / 2.0") && restored.Report().Contains("600 ms") && restored.Report().Contains("Superseded revisions"),"revision in appendix");
+        var tighter=Criteria.Default();tighter.Band=4; tighter.Revision=3;
+        Verify(restored.Evaluate(tighter)[1].Tracking.Verdict=="FAIL","narrow band");
+        tighter.Band=5;tighter.ReadyLead=200;tighter.Dwell=900;
+        var longer=restored.Evaluate(tighter)[1];
+        Verify(longer.Sequence.Verdict=="INCONCLUSIVE" && longer.Tracking.Verdict=="INCONCLUSIVE","missing lead and dwell evidence");
+        tighter.Dwell=550;
+        try{restored.Revise(tighter);throw new Exception("accepted invalid time");}catch(InvalidDataException){Verify(restored.Rule.Revision==2,"reject off-grid time atomically");}
+        string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".json");
+        try{
+            var r=restored.Runs[0];File.WriteAllText(path,Workbench.Report(r,"Late.csv",r.Source));
+            Verify(Workbench.Read(path).Rule.Deadline==600 && Workbench.Read(path).Tracking.Verdict=="PASS","custom evidence reopens");
+        }finally{File.Delete(path);}
+        using(var editor=new CriteriaEditor(rules)){
+            editor.StartPosition=FormStartPosition.Manual;editor.Location=new Point(-10000,-10000);editor.ShowInTaskbar=false;
+            editor.Show();Application.DoEvents();
+            editor.Controls.OfType<NumericUpDown>().First(c=>c.Value==600).Value=400;
+            editor.Controls.OfType<Button>().Single(b=>b.Text=="Preview").PerformClick();
+            Verify(editor.Controls.OfType<Button>().Single(b=>b.Text=="Apply revision").Enabled,"preview enables apply");
+            using(var image=new Bitmap(editor.Width,editor.Height)){
+                editor.DrawToBitmap(image,new Rectangle(Point.Empty,editor.Size));image.Save("bin/criteria.png");
+            }
+            editor.Controls.OfType<NumericUpDown>().First(c=>c.Value==400).Value=300;
+            Verify(!editor.Controls.OfType<Button>().Single(b=>b.Text=="Apply revision").Enabled,"edit invalidates preview");
+        }
         using(var w=new ReviewWindow()){
             w.StartPosition=FormStartPosition.Manual;w.Location=new Point(-10000,-10000);w.ShowInTaskbar=false;w.Show();Application.DoEvents();
             foreach(int route in new[]{0,2,3,4,1}){

@@ -19,11 +19,19 @@ Keyboard shortcuts include Alt+F for File, Ctrl+N for new from CSV, Ctrl+O for o
 
 The bundled Nominal.csv is synthetic. Click either check to locate its evidence. Drag on the plot or use the arrow keys to inspect samples. Open Late.csv for a missed deadline or Gap.csv for missing evidence. Pink shading indicates missing samples. Export evidence writes JSON with the full CSV embedded as base64, SHA-256, requirement revision, verdicts and sample indices. Reopen with Open run to recompute the checks. The hash checks consistency, not authorship. Keep sensitive exports private.
 
-## Input contract for DRIVE-01 revision 1.0
+## Configurable acceptance criteria
+
+In Review, select Edit criteria. Enter a requirement ID, a symmetric tolerance (0.01 to 99 percent of the recorded target), an entry deadline, a hold time and a Ready lead time. Each time is 100 to 60000 ms in 100 ms steps. Ready must remain high at every sampled instant from the specified lead time through the start edge. The target comes from the recording.
+
+Choose Preview to compare all current and proposed verdicts. Apply revision recalculates the entire project. Save project to keep the changes. Select a prior revision to reuse its limits as a new revision. The printable appendix distinguishes current findings from superseded verdicts. Up to 100 revisions can be added. These local snapshots are editable and do not constitute signed records.
+
+Older projects open with the original defaults. Revised projects and exported evidence require the updated application. Raw CSV opened independently uses defaults. To inspect a run under project criteria, use Drive viewer from the review sidebar. The 100 ms sample period and input schema are fixed.
+
+## Default criteria for DRIVE-01 revision 1.0
 
 Use unquoted UTF-8 CSV with a header. Required columns in any order are time_ms,ready,start,target_rpm,measured_rpm,duty_pct. Use decimal points, binary flags and duty between -100 and 100. Supply 100 ms samples with one rising start edge and constant positive target from start onward. Missing whole samples are allowed. Maximum CSV size is 32 MiB. JSON imports are limited to 64 MiB.
 
-Ready must be high immediately before and at start. Tracking requires entry within 500 ms into a +/-5% band for 300 ms of consecutive sampled evidence. Both boundaries are inclusive. These are fixed example criteria. This version cannot control hardware or validate real-time safety.
+Ready must be high immediately before and at start. Tracking requires entry within 500 ms into a +/-5% band for 300 ms of consecutive sampled evidence. Both boundaries are inclusive. These are the initial example criteria. This version cannot control hardware or validate real-time safety.
 
 See [delivery plan](PLAN.md) and [lab integration register](LAB.md).
 

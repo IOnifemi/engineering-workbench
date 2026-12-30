@@ -100,29 +100,31 @@ public class Workbench : Form {
         if(new FileInfo(path).Length>(evidence?64L:32L)*1024*1024)throw new InvalidDataException("Limit: 32 MiB CSV or 64 MiB JSON.");
         if(!evidence)return Run.FromBytes(File.ReadAllBytes(path),token);
         var data=new JavaScriptSerializer{MaxJsonLength=int.MaxValue}.Deserialize<Evidence>(File.ReadAllText(path));
-        if(data==null || data.Revision!=Revision || data.Source==null || data.Sequence==null || data.Tracking==null)throw new InvalidDataException("Unsupported evidence format.");
+        if(data==null || (data.Revision!=Revision && data.Revision!="DRIVE-02") || data.Source==null || data.Sequence==null || data.Tracking==null)throw new InvalidDataException("Unsupported evidence format.");
 
-        var r=Run.FromBytes(Convert.FromBase64String(data.Source),token);
+        var rule=data.Revision==Revision?Criteria.Default():data.Rule;
+        if(rule==null || (data.Revision=="DRIVE-02" && rule.Revision<2))throw new InvalidDataException("Missing evidence criteria.");
+        var r=Run.Evaluate(Convert.FromBase64String(data.Source),rule,token);
         if(r.Hash!=data.Hash || r.Sequence.Verdict!=data.Sequence.Verdict || r.Tracking.Verdict!=data.Tracking.Verdict)
                 throw new InvalidDataException("Source hash or verdict mismatch.");
         return r;
 
     }
-    public class Evidence { public string Revision,Source,Hash,FileName; public Check Sequence,Tracking; }
+    public class Evidence { public Criteria Rule; public string Revision,Source,Hash,FileName; public Check Sequence,Tracking; }
     public static string Report(Run r,string name,byte[] bytes){
         return new JavaScriptSerializer{MaxJsonLength=int.MaxValue}.Serialize(new Evidence{
-            Revision=Revision,Source=Convert.ToBase64String(bytes),Hash=r.Hash,FileName=name,Sequence=r.Sequence,Tracking=r.Tracking});
+            Revision=r.Rule.Revision==1?Revision:"DRIVE-02",Rule=r.Rule,Source=Convert.ToBase64String(bytes),Hash=r.Hash,FileName=name,Sequence=r.Sequence,Tracking=r.Tracking});
     }
 
     void SetRun(Run next,string name){
         run=next;file=name;
         First=run.Samples[0].Time;Span=run.Samples.Last().Time-First;
-        High=run.Samples.Max(a=>Math.Max(a.Measured,a.Target))*1.15;
+        High=run.Samples.Max(a=>Math.Max(a.Measured,a.Target*(1+(double)run.Rule.Band/100)))*1.1;
         Low=Math.Min(0,run.Samples.Min(a=>Math.Min(a.Measured,a.Target)));
         if(cache!=null){cache.Dispose();cache=null;}
         seq.Enabled=track.Enabled=true;
         title.Text="Drive viewer    /    "+name;
-        meta.Text=Revision+"     |     "+run.Samples.Count+" samples     |     100 ms interval     |     Entry within 500 ms     |     Hold within 5% for 300 ms";
+        meta.Text=run.Rule.Label()+"     |     "+run.Samples.Count+" samples     |     100 ms interval     |     "+run.Rule.Tracking();
         Describe(seq,"01   Start permissive",run.Sequence);Describe(track,"02   Speed tracking",run.Tracking);
         SelectSample(run.Tracking.Index);
     }
@@ -196,12 +198,12 @@ public class Workbench : Form {
         using(var small=new Font("Segoe UI",9))
         using(var band=new SolidBrush(Color.FromArgb(230,240,255))){
             var start=samples.First(a=>a.Start);
-            float top=Y(start.Target*1.05),bottom=Y(start.Target*.95);
+            float top=Y(start.Target*(1+(double)run.Rule.Band/100)),bottom=Y(start.Target*(1-(double)run.Rule.Band/100));
             if(start.Time<First+Span){float edge=X(Math.Max(First,start.Time));g.FillRectangle(band,edge,top,w-32-edge,bottom-top);}
             target.DashStyle=DashStyle.Dash;
             g.DrawString("Speed (rpm)",Font,muted,16,13);
             g.DrawLine(rpm,155,23,182,23);g.DrawString("Measured",small,muted,188,14);
-            g.DrawLine(target,290,23,319,23);g.DrawString("Target  +/- 5%",small,muted,325,14);
+            g.DrawLine(target,290,23,319,23);g.DrawString("Target  +/- "+run.Rule.Band+"%",small,muted,325,14);
             g.DrawString("Time (ms)",small,muted,w-100,14);
             for(int i=0;i<=4;i++){
                 double v=Low+(High-Low)*i/4;
