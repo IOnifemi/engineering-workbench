@@ -4,11 +4,13 @@ Open bin\Workbench.exe. The native Windows Forms application runs locally withou
 
 ## Acceptance review prototype
 
-The application opens a synthetic pump-drive project. Select Original, Attempt 2 or Attempt 3 to review failed, passing and inconclusive speed checks. Choose Start permissive to inspect digital signals. The plot uses time relative to start. The evidence row uses file time.
+The application opens a synthetic pump-drive project. Select Original, Retest 1 or Retest 2 to review failed, passing and inconclusive speed checks. Choose Start permissive to inspect digital signals. The plot uses time relative to start. The evidence row uses file time.
 
-Use New from CSV to start a separate project with your own DRIVE-01 recording. Add retests in chronological order. Save project writes an editable .ewp file containing raw recordings and notes. Open reloads and checks it. Export appendix creates a standalone printable HTML review document. Use your local print dialog for PDF. Keep sensitive data private. See the [product specification](docs/PRODUCT.md).
+Use File > New from CSV to start a separate project with your own DRIVE-01 recording. Add retests in chronological order. Save project writes an editable .ewp file containing raw recordings and notes. Open reloads and checks it. Export appendix creates a standalone printable HTML review document. Use your local print dialog for PDF. Keep sensitive data private. See the [product specification](docs/PRODUCT.md).
 
-Choose Engineering tools for the original drive viewer, encoder analysis and acquisition.
+Use the left sidebar to open the drive viewer for the selected run, encoder analysis or acquisition. Click a plot position to select its nearest recorded sample. The source table and plot cursor follow each other. Finding always shows the rule evidence, even when inspecting another sample. Project notes apply to all runs. Ready and Start have separate digital tracks.
+
+Keyboard shortcuts include Alt+F for File, Ctrl+N for new from CSV, Ctrl+O for open, Ctrl+S for save, Ctrl+E for export and Ctrl+Tab to cycle through the lower panels. Use the arrow keys in the table and run list.
 
 ## Drive viewer
 

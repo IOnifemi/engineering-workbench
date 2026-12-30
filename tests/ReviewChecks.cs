@@ -21,6 +21,16 @@ class ReviewChecks{
             w.StartPosition=FormStartPosition.Manual;w.Location=new Point(-10000,-10000);w.ShowInTaskbar=false;w.Show();Application.DoEvents();
             var list=w.Controls.OfType<Panel>().SelectMany(a=>a.Controls.OfType<ListBox>()).Single();
             Verify(list.SelectedIndex==1,"retest selected");
+            var controls=w.Controls.OfType<Panel>().SelectMany(a=>a.Controls.OfType<Control>());
+            var chart=controls.OfType<ReviewPlot>().Single();
+            var grid=controls.OfType<DataGridView>().Single();
+            Verify(chart.SelectedRow==6 && grid.CurrentCell.RowIndex==6,"deadline cursor and grid agree");
+            grid.CurrentCell=grid.Rows[10].Cells[0];
+            Verify(chart.SelectedRow==10,"source grid drives plot");
+            typeof(ReviewPlot).GetMethod("OnMouseDown",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)
+                .Invoke(chart,new object[]{new MouseEventArgs(MouseButtons.Left,1,78,105,0)});
+            Verify(grid.CurrentCell.RowIndex==0 && chart.SelectedRow==0,"plot drives source grid");
+            list.SelectedIndex=0;
             foreach(int i in new[]{1,2,0}){
                 list.SelectedIndex=i;
                 using(var b=new Bitmap(w.Width,w.Height)){
@@ -29,7 +39,17 @@ class ReviewChecks{
             }
             var buttons=w.Controls.OfType<Panel>().SelectMany(a=>a.Controls.OfType<Button>());
             buttons.First(b=>b.Text.Contains("Start permissive")).PerformClick();
-            Verify(buttons.First(b=>b.Text.Contains("Start permissive")).FlatAppearance.BorderSize==2,"navigate start evidence");
+            Verify(buttons.First(b=>b.Text.Contains("Start permissive")).BackColor!=Color.White,"navigate start evidence");
+            buttons.First(b=>b.Text=="Finding").PerformClick();
+            Verify(!grid.Visible && controls.OfType<Label>().Any(l=>l.Visible && l.Text.Contains("SHA-256")),"finding tab");
+            buttons.First(b=>b.Text=="Project notes").PerformClick();
+            Verify(controls.OfType<TextBox>().Single().Visible,"notes tab");
+            buttons.First(b=>b.Text=="Source data").PerformClick();
+            w.Size=w.MinimumSize;
+            Verify(grid.Visible && grid.Height>=120 && chart.Height>=170,"compact workspace");
+            using(var b=new Bitmap(w.Width,w.Height)){
+                w.DrawToBitmap(b,new Rectangle(Point.Empty,w.Size));b.Save("bin/compact.png");
+            }
         }
         return n;
     }

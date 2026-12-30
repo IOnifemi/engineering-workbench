@@ -228,6 +228,7 @@ public class Workbench : Form {
         if(disposing && cache!=null)cache.Dispose();
         base.Dispose(disposing);
     }
+    public void ShowRecording(Run r,string name){ SetRun(r,name);export.Enabled=true; }
     public void LoadDriveExample(){
         if(!File.Exists(Demo))return;
         try{SetRun(Read(Demo),"Synthetic example - Nominal.csv");export.Enabled=true;}
