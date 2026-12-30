@@ -1,6 +1,6 @@
 # Engineering Workbench for Windows
 
-Open bin\Workbench.exe. The native Windows Forms application runs locally without a web server, network connection, MATLAB or hardware. To rebuild on 64-bit Windows with the .NET Framework 4.x compiler, run build.cmd from this folder. Run test.cmd for the automated suite. Close the app before rebuilding.
+Open Workbench.exe from the extracted portable package or bin\Workbench.exe from the development checkout. The separate setup bundle includes INSTALL.md for per-user installation. The native Windows Forms application runs locally without a web server, network connection, MATLAB or hardware. To rebuild on 64-bit Windows with the .NET Framework 4.x compiler, run build.cmd from this folder. Run test.cmd for the automated suite. Close the app before rebuilding.
 
 ## Acceptance review prototype
 
