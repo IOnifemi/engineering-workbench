@@ -13,7 +13,7 @@ public class Workbench : Form {
     Run run;
     string file;
     int selected;
-    Button open, export, seq, track;
+    Button open, export, seq, track, motor;
     Label title, meta, cursor, status;
     Plot plot;
     Panel bar;
@@ -40,7 +40,10 @@ public class Workbench : Form {
         brand.Parent=bar;brand.SetBounds(26,0,320,66);
         open=ActionButton("Open run",Teal,Color.White,Open);
         export=ActionButton("Export evidence",Color.White,Ink,Save);
-        open.Parent=export.Parent=bar;
+        motor=ActionButton("Encoder analysis",Color.FromArgb(46,68,95),Color.White,delegate{
+            using(var window=new MotorWindow())window.ShowDialog(this);
+        });
+        motor.Parent=open.Parent=export.Parent=bar;
         title=Caption("",18,Ink,true);meta=Caption("",10,Muted);
         seq=ActionButton("",Color.White,Ink,delegate{SelectSample(run.Sequence.Index);});
         track=ActionButton("",Color.White,Ink,delegate{SelectSample(run.Tracking.Index);});
@@ -64,7 +67,7 @@ public class Workbench : Form {
     }
     void Arrange(){
         int w=ClientSize.Width,h=ClientSize.Height;
-        bar.SetBounds(0,0,w,66); open.SetBounds(w-308,14,116,38);export.SetBounds(w-180,14,154,38);
+        motor.SetBounds(w-494,14,172,38);bar.SetBounds(0,0,w,66); open.SetBounds(w-308,14,116,38);export.SetBounds(w-180,14,154,38);
         title.SetBounds(26,77,w-52,38);meta.SetBounds(27,116,w-54,26);
         seq.SetBounds(26,154,(w-66)/2,91);track.SetBounds((w+14)/2,154,(w-66)/2,91);
         plot.SetBounds(26,261,w-52,h-346);cursor.SetBounds(27,h-81,w-54,39);
