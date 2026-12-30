@@ -35,4 +35,21 @@ Supply 32 to 100001 rows per recording, up to 16 MiB, using the same fixed perio
 
 The estimator minimizes free-running squared speed error on the estimation record using a first-order, zero-offset model with integer delay from zero to eight intervals. The time constant search spans one tenth of an interval to the estimation duration. Prediction starts at the first observed speed with earlier duty assumed equal to the first command. Validation compares subsequent predictions with measured speed and a baseline holding the initial speed. Lower error alone cannot establish suitability for control. Inspect residuals, saturation, load changes, backlash and dead zones.
 
-Equivalent full recordings are rejected. Trimmed or overlapping copies may escape detection. No live capture, physical calibration or firmware deployment has been performed.
+Equivalent full recordings are rejected. Trimmed or overlapping copies may escape detection. No physical capture, calibration or firmware deployment has been performed.
+
+## Acquisition (milestone 2B)
+
+Open **Acquisition**, choose **Replay CSV**, then select examples/Encoder-Estimate.csv. Playback follows the recorded device time. Stop or wait for completion, then use **Save encoder CSV** and open that file in Encoder analysis. Enter 12000 counts per revolution only for the supplied synthetic examples. **Save timing CSV** includes sequence and elapsed host read time in milliseconds. It is a diagnostic export, not an encoder input. Replay synthesizes sequence numbers starting at zero.
+
+### Serial interface contract
+
+The board must already stream ASCII rows without a header, terminated by LF or CRLF. Example frames follow.
+
+    41,820,265,35
+    42,840,767,35
+
+Fields are nonnegative consecutive sequence number, device time in milliseconds, signed unwrapped encoder count and signed duty percentage (-100 through 100). Use decimal points and fixed intervals. No sequence rollover within a session. A row may contain up to 160 bytes before LF. Select the matching baud (default 115200), 8 data bits, no parity, one stop bit and no flow control. No additional driver is bundled.
+
+Confirm the intended COM port, board identity, compatible firmware, timing and disabled outputs before choosing Open serial. No scanning or application commands are sent. DTR and RTS are off but opening the port can still reset some devices. Live hardware remains unqualified. Windows display timing is best effort. Host timestamps measure software read completion and cannot establish transport latency or control-loop deadlines.
+
+The display shows the last 500 frames at a nominal 10 Hz. Capture stops on a missing sequence, invalid frame, irregular timestamp, transport error, two seconds without a complete serial line, manual stop or 100001 frames. Only the validated prefix remains in memory. Save to new filenames before leaving. CSV files do not encode why capture ended. Preserve the displayed fault separately. Use at least 32 samples for analysis.

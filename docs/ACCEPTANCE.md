@@ -18,3 +18,7 @@ The synthetic limits check the implementation only. Establish physical limits af
 See tests/MotorChecks.cs, tests/Checks.cs and the independent reference generator tests/GenerateFixtures.ps1. At 12000 counts per output revolution, the synthetic validation case returned 18.00000 rpm per duty point, 179.9988 ms time constant, 40 ms delay, 0.0901 rpm validation RMSE and 468.8546 rpm baseline RMSE. The mismatched run lost to the baseline.
 
 Before bench work, establish motor and encoder identifiers, decoder mode, gearing, board timer configuration, timestamp source, transport and electrical compatibility. Compare known revolutions and scope timing with recorded values. Keep actuator commands disabled during interface qualification.
+
+## Increment 2B
+
+tests/AcquisitionChecks.cs exercises scheduled replay, cancellation, device and host timing, encoder round trip, native display, buffer limits, serial framing and injected timing, sequence and transport failures. Hardware acceptance is pending. On an identified, output-disabled target compare transmitted sequence counts and timing with an independent reference, test disconnect and port release, then document sustained throughput and driver behavior before qualifying the adapter.
