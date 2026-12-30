@@ -1,5 +1,5 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+# Controls and automation engineering workbench
 
-# windows_app_
+Planned Windows desktop tool for tracing system requirements to automation events and measured control performance. Start with exported logs and repeatable offline verification.
 
-Created in [T3 Code](https://t3.codes).
+See the [delivery plan](PLAN.md) for the first workflow, test cases and hardware integration criteria. No runnable workbench yet.
