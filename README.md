@@ -84,3 +84,11 @@ Fields are nonnegative consecutive sequence number, device time in milliseconds,
 Confirm the intended COM port, board identity, compatible firmware, timing and disabled outputs before choosing Open serial. No scanning or application commands are sent. DTR and RTS are off but opening the port can still reset some devices. Live hardware remains unqualified. Windows display timing is best effort. Host timestamps measure software read completion and cannot establish transport latency or control-loop deadlines.
 
 The display shows the last 500 frames at a nominal 10 Hz. Capture stops on a missing sequence, invalid frame, irregular timestamp, transport error, two seconds without a complete serial line, manual stop or 100001 frames. Only the validated prefix remains in memory. Save to new filenames before leaving. CSV files do not encode why capture ended. Preserve the displayed fault separately. Use at least 32 samples for analysis.
+
+## Trace inspection and issue control
+
+In Review, click the legend for Selected rpm or Original rpm and drag across the plot. One highlighted trace owns the cursor and table. Changing traces selects the nearest recorded sample relative to start. Ready and Start work the same way. The Finding tab still describes the selected run. Drive viewer supports Measured and Target. Encoder analysis supports Measured and Predicted when a paired fit exists.
+
+Choose a run and check, then Issue register in the sidebar. New issues use the active trace's recording and the check finding row. Enter the owner and finding, then Record update. Select an issue to record further actions, reassign, reopen, or close it with a later passing run for the same check. Verify that the asset, target, and test conditions are comparable before closing. Locate source returns to the originating run under current criteria.
+
+Criteria revisions require a reason. Prior criteria and verdicts remain in the exported appendix. A criteria change marks previous issue dispositions Review required until reassessed. New changes record the Windows username and UTC time, both included in the project and appendix. Review these details before sharing. Save project to persist changes. Older builds cannot open the updated project format. The register allows 500 events. Local files remain editable and are not authenticated audit logs or electronic approvals.

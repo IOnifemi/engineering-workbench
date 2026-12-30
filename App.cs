@@ -13,6 +13,7 @@ public class Workbench : Form {
     Run run;
     string file;
     int selected;
+    bool targetCursor;
     Button open, export, seq, track;
     Label title, meta, cursor, status;
     Plot plot;
@@ -52,8 +53,8 @@ public class Workbench : Form {
         plot.Cursor=Cursors.Cross;
         plot.MouseWheel+=(s,e)=>Zoom(e.X,e.Delta>0?.65:1.54);
         plot.DoubleClick+=delegate{Zoom(plot.Width/2,double.PositiveInfinity);};
-        plot.MouseDown+=(s,e)=>{plot.Focus();Pick(e.X);};
-        plot.MouseMove+=(s,e)=>{if(e.Button==MouseButtons.Left)Pick(e.X);};
+        plot.MouseDown+=(s,e)=>{plot.Focus();if(e.Y<40){targetCursor=e.X>=280;if(cache!=null){cache.Dispose();cache=null;}plot.Invalidate();}else Pick(e.X);};
+        plot.MouseMove+=(s,e)=>{if(e.Button==MouseButtons.Left && e.Y>=40)Pick(e.X);};
         cursor=Caption("",10,Ink,true); status=Caption("",9,Muted);
         Resize+=delegate{Arrange();};Arrange();
         KeyPreview=true;
@@ -183,8 +184,8 @@ public class Workbench : Form {
         var a=run.Samples[selected];var x=X(a.Time);
         e.Graphics.DrawImageUnscaled(cache,0,0);
         using(var p=new Pen(Ink,1)){p.DashStyle=DashStyle.Dot;e.Graphics.DrawLine(p,x,42,x,plot.Height-41);}
-        e.Graphics.FillEllipse(Brushes.White,x-6,Y(a.Measured)-6,12,12);
-        using(var brush=new SolidBrush(Teal))e.Graphics.FillEllipse(brush,x-4,Y(a.Measured)-4,8,8);
+        e.Graphics.FillEllipse(Brushes.White,x-6,Y(targetCursor?a.Target:a.Measured)-6,12,12);
+        using(var brush=new SolidBrush(targetCursor?Blue:Teal))e.Graphics.FillEllipse(brush,x-4,Y(targetCursor?a.Target:a.Measured)-4,8,8);
     }
     void Render(Graphics g){
         g.Clear(Color.White);
@@ -203,6 +204,7 @@ public class Workbench : Form {
             if(start.Time<First+Span){float edge=X(Math.Max(First,start.Time));g.FillRectangle(band,edge,top,w-32-edge,bottom-top);}
             target.DashStyle=DashStyle.Dash;
             g.DrawString("Speed (rpm)",Font,muted,16,13);
+            g.FillRectangle(Brushes.AliceBlue,targetCursor?282:146,6,145,33);
             g.DrawLine(rpm,155,23,182,23);g.DrawString("Measured",small,muted,188,14);
             g.DrawLine(target,290,23,319,23);g.DrawString("Target  +/- "+run.Rule.Band+"%",small,muted,325,14);
             g.DrawString("Time (ms)",small,muted,w-100,14);

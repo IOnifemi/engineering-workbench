@@ -21,7 +21,7 @@ public static class Appendix
 
     // runs[0] is the original run; later entries are further attempts, oldest first, in the order supplied.
     // names[i] is the source filename of runs[i].
-    public static string Render(string project, string[] names, Run[] runs, string note, System.Collections.Generic.List<PreviousCriteria> history=null)
+    public static string Render(string project, string[] names, Run[] runs, string note, System.Collections.Generic.List<PreviousCriteria> history=null,string issues="")
     {
         if (names == null) throw new ArgumentNullException("names");
         if (runs == null) throw new ArgumentNullException("runs");
@@ -54,6 +54,7 @@ public static class Appendix
         if(history!=null && history.Count>0){
             h.Append("<h2>Superseded revisions</h2><p>Historical results only. The active criteria govern the following attempt summary.</p>");
             foreach(var prev in history){
+                if(prev.When!=null)h.Append("<p>Change to revision ").Append(prev.Rule.Revision+1).Append(" &mdash; ").Append(E(prev.When+" / "+prev.Author+" / "+prev.Reason)).Append("</p>");
                 h.Append("<p><b>").Append(E(prev.Rule.Label())).Append("</b> &mdash; ").Append(E(prev.Rule.Tracking())).Append(". ").Append(E(prev.Rule.Sequence())).Append(".</p><ul>");
                 foreach(string result in prev.Results)h.Append("<li>").Append(E(result)).Append("</li>");
                 h.Append("</ul>");
@@ -86,6 +87,7 @@ public static class Appendix
             h.Append("</section>\n");
         }
 
+        if(!string.IsNullOrEmpty(issues))h.Append("<h2>Issue register</h2><p class=\"note\">").Append(E(issues)).Append("</p>");
         h.Append("<section><h2>Human review: PENDING</h2><p>To be completed by the reviewer.</p>")
          .Append("<table class=\"review\"><tbody><tr><th>Reviewer</th><td></td><th>Date</th><td></td></tr>")
          .Append("<tr><th>Decision and comments</th><td colspan=\"3\"></td></tr></tbody></table>")

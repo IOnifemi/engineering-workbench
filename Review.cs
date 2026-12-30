@@ -6,7 +6,7 @@ using System.Windows.Forms;
 using System.Collections.Generic;
 using System.Web.Script.Serialization;
 
-public sealed class ReviewProject {
+public sealed partial class ReviewProject {
     public class Item {public SignalMap Mapping; public string Name,Hash,Content;}
     public string Title,Note="",Revision="DRIVE-01/1.0";
     public Criteria Rule=Criteria.Default();
@@ -15,11 +15,12 @@ public sealed class ReviewProject {
         next.Validate();
         return Runs.Select(r=>Run.Evaluate(r.Source,next,default(System.Threading.CancellationToken),r.Mapping)).ToList();
     }
-    public void Revise(Criteria next){
+    public void Revise(Criteria next,string reason="Programmatic revision"){
+        if(String.IsNullOrWhiteSpace(reason))throw new InvalidDataException("A change reason is required.");
         if(next.Revision!=Rule.Revision+1 || next.Same(Rule))throw new InvalidDataException("Expected a changed rule with the next revision.");
         var updated=Evaluate(next);
-        History.Add(new PreviousCriteria{Rule=Rule,Results=Runs.Select((r,i)=>Items[i].Name+" ["+r.Hash+"]   Start "+r.Sequence.Verdict+" / Speed "+r.Tracking.Verdict).ToArray()});
-        Rule=next;Runs=updated;Revision="DRIVE-02";
+        History.Add(new PreviousCriteria{Rule=Rule,Reason=reason,Author=Environment.UserName,When=DateTime.UtcNow.ToString("u"),Results=Runs.Select((r,i)=>Items[i].Name+" ["+r.Hash+"]   Start "+r.Sequence.Verdict+" / Speed "+r.Tracking.Verdict).ToArray()});
+        Rule=next;Runs=updated;Revision="CONTROL-01";
     }
     public List<Item> Items=new List<Item>();
     [ScriptIgnore] public List<Run> Runs=new List<Run>();
@@ -34,12 +35,13 @@ public sealed class ReviewProject {
     public string Serialize(){return Json().Serialize(this);}
     public static ReviewProject Restore(string json){
         var p=Json().Deserialize<ReviewProject>(json);
-        if(p==null || (p.Revision!="DRIVE-01/1.0" && p.Revision!="DRIVE-02") || p.Items==null || p.Items.Count<1 || p.Items.Count>12 ||
+        if(p==null || (p.Revision!="DRIVE-01/1.0" && p.Revision!="DRIVE-02" && p.Revision!="CONTROL-01") || p.Items==null || p.Items.Count<1 || p.Items.Count>12 ||
             String.IsNullOrWhiteSpace(p.Title) || p.Title.Length>100 || p.Note==null || p.Note.Length>2000)
             throw new InvalidDataException("Invalid project or unsupported rule revision.");
         if(p.Rule==null || p.History==null || p.Rule.Revision!=p.History.Count+1 ||
             (p.Revision=="DRIVE-01/1.0" && (!p.Rule.Same(Criteria.Default()) || p.Rule.Revision!=1)) ||
             (p.Revision=="DRIVE-02" && p.Rule.Revision<2))throw new InvalidDataException("Invalid criteria history.");
+        if(p.Revision=="CONTROL-01" && p.Rule.Revision==1 && !p.Rule.Same(Criteria.Default()))throw new InvalidDataException("Invalid initial rule.");
         p.Rule.Validate();
         for(int i=0;i<p.History.Count;i++){
             var h=p.History[i];
@@ -53,9 +55,10 @@ public sealed class ReviewProject {
             clean.Add(item.Name,Convert.FromBase64String(item.Content),item.Mapping);
             if(clean.Runs.Last().Hash!=item.Hash)throw new InvalidDataException("Recording hash mismatch.");
         }
+        clean.RestoreIssues(p.Issues);
         return clean;
     }
-    public string Report(){return Appendix.Render(Title,Items.Select(x=>x.Name).ToArray(),Runs.ToArray(),Note,History);}
+    public string Report(){return Appendix.Render(Title,Items.Select(x=>x.Name).ToArray(),Runs.ToArray(),Note,History,IssueReport());}
     public static ReviewProject Example(){
         var p=new ReviewProject{Title="P-204   /   Pump drive FAT   (synthetic)"};
         foreach(string f in new[]{"Late.csv","Nominal.csv","Gap.csv"})
@@ -93,6 +96,7 @@ public partial class ReviewWindow:Form {
     }
     Panel header,grip;
     int lowerHeight;
+    Button issueButton;
     Button[] tabs;
     Label status,history,section;
     DataGridView grid;
@@ -132,6 +136,7 @@ public partial class ReviewWindow:Form {
             DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=68,IntegralHeight=false,AccessibleName="Run history"},0,57,245,300);
         attempts.DrawItem+=PaintItem;
         attempts.SelectedIndexChanged+=delegate{if(attempts.SelectedIndex>=0){index=attempts.SelectedIndex;RefreshReview();}};
+        issueButton=Nav(left,"Issues",ShowIssues);
         append=Nav(left,"＋   Add retest",()=>Import(false));append.ForeColor=Accent;
         section=Caption(left,"ENGINEERING TOOLS",18,0,215,24,9,Slate,true);
         tools=new[]{
@@ -169,7 +174,7 @@ public partial class ReviewWindow:Form {
             if(project==null)return;
             using(var d=new CriteriaEditor(project)){
                 if(d.ShowDialog(this)!=DialogResult.OK)return;
-                project.Revise(d.Proposal);dirty=true;State();attempts.Invalidate();RefreshReview();
+                project.Revise(d.Proposal,d.Reason);dirty=true;State();attempts.Invalidate();RefreshReview();
                 if(drive!=null)drive.ShowRecording(project.Runs[index],project.Items[index].Name);
             }
         });
@@ -190,14 +195,17 @@ public partial class ReviewWindow:Form {
             int col=grid.Columns.Add(s,s);grid.Columns[col].SortMode=DataGridViewColumnSortMode.NotSortable;
         }
         grid.CellValueNeeded+=delegate(object o,DataGridViewCellValueEventArgs e){
-            if(project==null || e.RowIndex<0 || e.RowIndex>=project.Runs[index].Samples.Count)return;
-            var a=project.Runs[index].Samples[e.RowIndex];
+            if(project==null || e.RowIndex<0 || chart.Source==null || e.RowIndex>=chart.Source.Samples.Count)return;
+            var a=chart.Source.Samples[e.RowIndex];
             e.Value=new object[]{a.Row,a.Time,a.Target,a.Measured,a.Duty,a.Ready?1:0,a.Start?1:0}[e.ColumnIndex];
         };
         grid.CurrentCellChanged+=delegate{if(grid.CurrentCell!=null)chart.Inspect(grid.CurrentCell.RowIndex);};
         chart.Picked+=delegate(int i){
             Page(0);
-            grid.CurrentCell=grid.Rows[i].Cells[0];grid.Focus();
+            int count=chart.Source.Samples.Count;
+            if(grid.RowCount!=count)grid.RowCount=count;
+            grid.CurrentCell=grid.Rows[i].Cells[0];grid.Invalidate();chart.Inspect(i);
+            tabs[0].Text=chart.Original?"Original data":"Source data";
         };
         tabs=new[]{Nav(main,"Source data",()=>Page(0)),Nav(main,"Finding",()=>Page(1)),Nav(main,"Project notes",()=>Page(2))};
         main.Paint+=delegate(object o,PaintEventArgs e){
@@ -224,6 +232,7 @@ public partial class ReviewWindow:Form {
         BuildShell();Navigate(1);
     }
     void State(){
+        if(project!=null)issueButton.Text="Issue register     ("+project.OpenCount()+" open)";
         status.Text=dirty?"Unsaved changes":"Pending human review";
     }
     void Page(int i){
@@ -264,8 +273,9 @@ public partial class ReviewWindow:Form {
         section.Top=h-173;
         for(int i=0;i<3;i++)tools[i].SetBounds(6,h-143+i*42,228,38);
         attempts.Height=Math.Max(68,Math.Min(12,Math.Max(3,attempts.Items.Count))*68);
-        attempts.Height=Math.Min(attempts.Height,(h-300)/68*68);
+        attempts.Height=Math.Min(attempts.Height,(h-341)/68*68);
         append.SetBounds(5,attempts.Bottom+6,227,38);
+        issueButton.SetBounds(5,append.Bottom,227,38);
         title.Width=w-367;info.Width=context.Width=w-48;
         int bottom=h-(lowerHeight==0?Math.Min(258,Math.Max(185,h/3)):Math.Max(160,Math.Min(h-376,lowerHeight)));
         grip.SetBounds(24,bottom-10,w-48,10);
@@ -360,7 +370,7 @@ public partial class ReviewWindow:Form {
                 ?"   /   Original "+AtDeadline(original):"   /   Different target: compare with caution";
         }
         details.Text=String.Format("Source row {0}   /   {1:g} ms   /   {2:g} rpm   /   Ready {3}   /   Start {4}     •     SHA-256  {5}…\r\n{6}",sample.Row,sample.Time,sample.Measured,sample.Ready?1:0,sample.Start?1:0,r.Hash.Substring(0,14),c.Reason);
-        chart.ShowRun(r,original,speed,c.Index);
+        tabs[0].Text="Source data";chart.ShowRun(r,original,speed,c.Index);
         grid.RowCount=r.Samples.Count;
         grid.CurrentCell=grid.Rows[c.Index].Cells[0];
         grid.FirstDisplayedScrollingRowIndex=Math.Max(0,c.Index-2);
@@ -372,30 +382,52 @@ public partial class ReviewWindow:Form {
 
 public sealed class ReviewPlot:Control {
     Run current,baseline;
+    bool alternate,drag;
+    public bool Original {get{return alternate && speed;}}
+    public Run Source {get{return Original?baseline:current;}}
     int at;
     bool speed;
     public ReviewPlot(){Cursor=Cursors.Cross;DoubleBuffered=true;BackColor=Color.White;}
     public void ShowRun(Run r,Run first,bool tracking,int index){
-        current=r;baseline=first;speed=tracking;at=index;Invalidate();
+        alternate=false;current=r;baseline=first;speed=tracking;at=index;Invalidate();
     }
     public event Action<int> Picked;
     public int SelectedRow {get{return at;}}
     protected override void OnMouseDown(MouseEventArgs e){
         base.OnMouseDown(e);
-        if(current==null || e.X<78 || e.X>Width-41 || Picked==null)return;
-        double start=current.Samples.First(s=>s.Start).Time;
-        double focus=current.Samples[at].Time-start;
-        double min=Math.Min(speed?-100:-current.Rule.ReadyLead,focus),max=Math.Max(speed?Math.Max(1000,current.Rule.Deadline+current.Rule.Dwell+100):1000,focus);
-        double t=start+min+(max-min)*(e.X-78)/(Width-119);
-        int a=0,b=current.Samples.Count-1;
-        while(a<b){
-            int m=(a+b)/2;
-            if(current.Samples[m].Time<t)a=m+1;else b=m;
+        if(current==null || Picked==null || e.Button!=MouseButtons.Left)return;
+        drag=false;
+        if(e.Y<42){
+            if(e.X<350 && (e.X<180 || !speed || current!=baseline)){
+                double t=FocusTime();
+                alternate=e.X>=180;
+                Seek(t);
+            }
+            return;
         }
-        if(a>0 && t-current.Samples[a-1].Time<current.Samples[a].Time-t)a--;
-        Picked(a);
+        drag=true;Capture=true;Slide(e.X);
     }
-    public void Inspect(int row){if(current!=null && row>=0 && row<current.Samples.Count){at=row;Invalidate();}}
+    protected override void OnMouseMove(MouseEventArgs e){
+        base.OnMouseMove(e);
+        Cursor=e.Y<42 && e.X<350?Cursors.Hand:Cursors.Cross;
+        if(drag && e.Button==MouseButtons.Left)Slide(e.X);
+    }
+    protected override void OnMouseUp(MouseEventArgs e){drag=false;Capture=false;base.OnMouseUp(e);}
+    double FocusTime(){return Source.Samples[at].Time-Source.Samples.First(s=>s.Start).Time;}
+    void Slide(int px){
+        double focus=FocusTime();
+        double min=Math.Min(speed?-100:-current.Rule.ReadyLead,focus),max=Math.Max(speed?Math.Max(1000,current.Rule.Deadline+current.Rule.Dwell+100):1000,focus);
+        Seek(min+(max-min)*Math.Max(0,Math.Min(1,(px-78.0)/(Width-119))));
+    }
+    void Seek(double relative){
+        var rows=Source.Samples;
+        double t=rows.First(s=>s.Start).Time+relative;
+        int a=0,b=rows.Count-1;
+        while(a<b){int m=(a+b)/2;if(rows[m].Time<t)a=m+1;else b=m;}
+        if(a>0 && t-rows[a-1].Time<rows[a].Time-t)a--;
+        at=a;Picked(a);Invalidate();
+    }
+    public void Inspect(int row){if(Source!=null && row>=0 && row<Source.Samples.Count){at=row;Invalidate();}}
     protected override void OnResize(EventArgs e){base.OnResize(e);Invalidate();}
     protected override void OnPaint(PaintEventArgs e){
         if(current==null)return;
@@ -403,7 +435,7 @@ public sealed class ReviewPlot:Control {
         double start=current.Samples.First(s=>s.Start).Time;
         double target=current.Samples.First(s=>s.Start).Target;
         double reference=baseline.Samples.First(s=>s.Start).Time;
-        double focus=current.Samples[at].Time-start;
+        double focus=FocusTime();
         double min=Math.Min(speed?-100:-current.Rule.ReadyLead,focus),max=Math.Max(speed?Math.Max(1000,current.Rule.Deadline+current.Rule.Dwell+100):1000,focus);
         double low=0,high=3.2;
         if(speed){
@@ -423,11 +455,12 @@ public sealed class ReviewPlot:Control {
         using(var grid=new Pen(Color.FromArgb(223,230,238)))
         using(var band=new SolidBrush(Color.FromArgb(220,244,239))){
             other.DashStyle=guide.DashStyle=System.Drawing.Drawing2D.DashStyle.Dash;
+            g.FillRectangle(alternate?Brushes.Linen:Brushes.AliceBlue,alternate?181:10,5,164,34);
             g.DrawLine(active,20,23,48,23);g.DrawString(speed?"Selected rpm":"Ready",Font,Brushes.DarkSlateGray,54,12);
             if(!speed || current!=baseline){
                 g.DrawLine(other,191,23,222,23);g.DrawString(speed?"Original rpm":"Start",Font,Brushes.DarkSlateGray,230,12);
             }
-            var cursor=current.Samples[at];g.DrawString(String.Format("Row {0}    {1:g6} ms from start    {2:g5} rpm",cursor.Row,focus,cursor.Measured),Font,Brushes.DarkSlateGray,353,12);
+            var cursor=Source.Samples[at];g.DrawString(String.Format("Row {0}    {1:g6} ms from start    {2:g5} rpm",cursor.Row,focus,cursor.Measured),Font,Brushes.DarkSlateGray,353,12);
             if(Width>830 && speed){g.FillRectangle(band,Width-180,15,26,13);g.DrawString("Target ±"+current.Rule.Band+"%",Font,Brushes.SlateGray,Width-145,12);}
             if(speed)g.FillRectangle(band,x(0),y(target*(1+(double)current.Rule.Band/100)),x(max)-x(0),y(target*(1-(double)current.Rule.Band/100))-y(target*(1+(double)current.Rule.Band/100)));
             for(int i=0;i<=4;i++){
@@ -462,9 +495,9 @@ public sealed class ReviewPlot:Control {
             if(speed && baseline!=current)trace(baseline,reference,other,s=>s.Measured);
             if(!speed)trace(current,start,other,s=>s.Start?1:0);
             trace(current,start,active,s=>speed?s.Measured:(s.Ready?3:2));
-            var point=current.Samples[at];
-            float px=x(point.Time-start),py=y(speed?point.Measured:(point.Ready?3:2));
-            if(point.Time-start<=max){g.DrawLine(Pens.SlateGray,px,52,px,Height-46);g.FillEllipse(Brushes.White,px-6,py-6,12,12);g.DrawEllipse(active,px-5,py-5,10,10);}
+            var point=Source.Samples[at];
+            float px=x(focus),py=y(speed?point.Measured:alternate?(point.Start?1:0):(point.Ready?3:2));
+            if(focus<=max){g.DrawLine(Pens.SlateGray,px,52,px,Height-46);g.FillEllipse(Brushes.White,px-6,py-6,12,12);g.DrawEllipse(alternate?other:active,px-5,py-5,10,10);}
         }
     }
 }

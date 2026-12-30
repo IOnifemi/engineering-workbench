@@ -220,6 +220,12 @@ public sealed class MotorWindow : Form {
     sealed class Graph : Control {
         MotorStudy data;
         int index;
+        bool predicted;
+        protected override void OnMouseDown(MouseEventArgs e){
+            if(e.Y<45 && e.X<408 && data!=null && data.Fit!=null && error==null){
+                predicted=e.X>=193;Invalidate();
+            }
+        }
         double lo,hi;
         double[] error;
         public void ShowError(bool enabled){
@@ -233,7 +239,7 @@ public sealed class MotorWindow : Form {
         }
         public Graph(){DoubleBuffered=true;BackColor=Color.White;}
         public void Set(MotorStudy result){
-            data=result;index=0;error=null;
+            data=result;predicted=false;index=0;error=null;
             if(data!=null){
                 lo=Math.Min(0,data.Display.Rpm.Min());
                 hi=Math.Max(0,data.Display.Rpm.Max());
@@ -248,6 +254,7 @@ public sealed class MotorWindow : Form {
         }
         protected override void OnMouseMove(MouseEventArgs e){
             if(data==null)return;
+            if(e.Y<45)return;
             int last=data.Display.Time.Length-1;
             index=Math.Max(0,Math.Min(last,(int)Math.Round((e.X-92.0)*last/(Width-132))));
             Invalidate();
@@ -266,11 +273,12 @@ public sealed class MotorWindow : Form {
             using(var grid=new Pen(Color.FromArgb(224,231,238)))
             using(var text=new SolidBrush(Grey)){
                 model.DashStyle=System.Drawing.Drawing2D.DashStyle.Dash;
+                g.FillRectangle(Brushes.AliceBlue,predicted?195:12,6,184,34);
                 g.DrawLine(measured,22,24,51,24);g.DrawString(error==null?"Measured rpm":"Residual rpm",Font,text,59,14);
                 if(fit!=null && error==null){
                     g.DrawLine(model,205,24,237,24);g.DrawString("Predicted rpm",Font,text,243,14);
                 }
-                string readout=String.Format("{0:g6} ms    {1:g5} rpm    {2:g4}% duty",c.Time[index],c.Rpm[index],c.Duty[index]);
+                string readout=String.Format("{0:g6} ms    {1:g5} rpm    {2:g4}% duty",c.Time[index],predicted?fit.Predicted[index]:c.Rpm[index],c.Duty[index]);
                 if(fit!=null)readout+=String.Format("    Error {0:g4} rpm",c.Rpm[index]-fit.Predicted[index]);
                 g.DrawString(readout,Font,text,425,14);
                 for(int i=0;i<=4;i++){
@@ -287,7 +295,7 @@ public sealed class MotorWindow : Form {
                 Trace(g,measured,error??c.Rpm);
                 if(fit!=null && error==null)Trace(g,model,fit.Predicted);
                 g.DrawLine(Pens.SlateGray,X(index),53,X(index),Height-48);
-                g.FillEllipse(Brushes.Teal,X(index)-4,Y((error??c.Rpm)[index])-4,8,8);
+                g.FillEllipse(predicted?Brushes.RoyalBlue:Brushes.Teal,X(index)-4,Y(predicted?fit.Predicted[index]:(error??c.Rpm)[index])-4,8,8);
             }
         }
         // Keep both extrema in time order for each pixel column.

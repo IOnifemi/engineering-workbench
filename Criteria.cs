@@ -28,6 +28,7 @@ public sealed class Criteria {
 public sealed class PreviousCriteria {
     public Criteria Rule;
     public string[] Results;
+    public string Author,When,Reason;
 }
 public sealed class CriteriaEditor:Form {
     TextBox id;
@@ -37,6 +38,7 @@ public sealed class CriteriaEditor:Form {
     Label message;
     ListView preview;
     ReviewProject p;
+    public string Reason;
     public Criteria Proposal;
     public List<Run> Evaluated;
     T Add<T>(T c,int x,int y,int w,int h)where T:Control{
@@ -58,7 +60,7 @@ public sealed class CriteriaEditor:Form {
     public CriteriaEditor(ReviewProject project){
         p=project;Text="Acceptance criteria  |  Workbench";BackColor=Studio.Surface;ForeColor=Studio.Ink;
         StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;
-        MaximizeBox=MinimizeBox=false;Font=new Font("Segoe UI",10);ClientSize=new Size(850,562);
+        MaximizeBox=MinimizeBox=false;Font=new Font("Segoe UI",10);ClientSize=new Size(850,625);
         Add(new Label{Text="Acceptance criteria",Font=new Font("Segoe UI",16,FontStyle.Bold)},22,16,460,38);
         TextAt("Active rule     "+p.Rule.Label()+"     /     100 ms samples     /     Inclusive limits",24,56,810);
         TextAt("Requirement ID",24,93,185);
@@ -86,7 +88,10 @@ public sealed class CriteriaEditor:Form {
             var c=i==0?p.Rule:p.History[p.History.Count-i].Rule;
             id.Text=c.Id;band.Value=c.Band;deadline.Value=c.Deadline;dwell.Value=c.Dwell;lead.Value=c.ReadyLead;
             InvalidatePreview();
-            if(i>0)message.Text="Previous limits loaded. Apply to create a new revision. Earlier results remain in the appendix.";
+            if(i>0){
+                var h=p.History[p.History.Count-i];
+                message.Text=h.When==null?"Previous limits loaded. Apply to create a new revision.":"Superseded by "+h.Author+"   /   "+h.When+"   /   "+h.Reason;
+            }
         };
         prior.SelectedIndex=0;
         check.Click+=delegate{
@@ -110,6 +115,13 @@ public sealed class CriteriaEditor:Form {
                 message.Text=apply.Enabled?changes+" check verdicts change. Apply "+Proposal.Label()+" to all runs, then save the project.":"No changes to the active criteria.";
             }catch(Exception ex){message.Text=ex.Message;}
         };
-        apply.Click+=delegate{DialogResult=DialogResult.OK;};
+        cancel.Top=check.Top=apply.Top=567;
+        TextAt("Change reason",24,511,165);
+        var reason=Add(new TextBox{MaxLength=300},191,511,637,30);
+        apply.Click+=delegate{
+            Reason=reason.Text.Trim();
+            if(Reason.Length==0){message.Text="Enter the reason for this revision.";reason.Focus();return;}
+            DialogResult=DialogResult.OK;
+        };
     }
 }

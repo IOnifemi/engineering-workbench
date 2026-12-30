@@ -50,6 +50,18 @@ class ReviewChecks{
             editor.Controls.OfType<NumericUpDown>().First(c=>c.Value==400).Value=300;
             Verify(!editor.Controls.OfType<Button>().Single(b=>b.Text=="Apply revision").Enabled,"edit invalidates preview");
         }
+        var register=ReviewProject.Example();
+        register.Record(0,0,true,"QA","Late start <test>","Open",-1);
+        try{register.Record(1,0,true,"QA","Missing evidence","Closed",2);throw new Exception("closed on gap");}
+        catch(InvalidDataException){Verify(register.OpenCount()==1,"reject inconclusive closure");}
+        register.Record(1,0,true,"QA","Adjusted timing","Closed",1);
+        Verify(register.OpenCount()==0 && register.Report().Contains("&lt;test&gt;"),"close against pass and encode report");
+        var changed=Criteria.Default();changed.Revision=2;changed.Deadline=400;
+        register.Revise(changed,"Updated acceptance window");
+        var loaded=ReviewProject.Restore(register.Serialize());
+        Verify(loaded.OpenCount()==1 && loaded.Report().Contains("Review required") && loaded.Report().Contains("Updated acceptance window"),"retain previous closure and flag revision");
+        loaded.Record(1,0,true,"QA","New investigation","Open",-1);
+        Verify(loaded.Issues.Count==3,"reopen without losing history");
         using(var w=new ReviewWindow()){
             w.StartPosition=FormStartPosition.Manual;w.Location=new Point(-10000,-10000);w.ShowInTaskbar=false;w.Show();Application.DoEvents();
             foreach(int route in new[]{0,2,3,4,1}){
@@ -97,6 +109,14 @@ class ReviewChecks{
             typeof(ReviewPlot).GetMethod("OnMouseDown",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)
                 .Invoke(chart,new object[]{new MouseEventArgs(MouseButtons.Left,1,78,105,0)});
             Verify(grid.CurrentCell.RowIndex==0 && chart.SelectedRow==0,"plot drives source grid");
+            var click=typeof(ReviewPlot).GetMethod("OnMouseDown",flags);
+            click.Invoke(chart,new object[]{new MouseEventArgs(MouseButtons.Left,1,230,20,0)});
+            Verify(chart.Original && chart.Source.Tracking.Verdict=="FAIL","activate original cursor");
+            click.Invoke(chart,new object[]{new MouseEventArgs(MouseButtons.Left,1,80,105,0)});
+            typeof(ReviewPlot).GetMethod("OnMouseMove",flags).Invoke(chart,new object[]{new MouseEventArgs(MouseButtons.Left,1,78+(chart.Width-119)*6/11,100,0)});
+            Verify(chart.SelectedRow==6 && grid.CurrentCell.RowIndex==6 && chart.Source.Samples[6].Measured==924,"drag original and synchronize evidence");
+            click.Invoke(chart,new object[]{new MouseEventArgs(MouseButtons.Left,1,55,20,0)});
+            Verify(!chart.Original && chart.Source.Samples[chart.SelectedRow].Measured==957,"switch cursor at same relative time");
             list.SelectedIndex=0;
             foreach(int i in new[]{1,2,0}){
                 list.SelectedIndex=i;
@@ -105,6 +125,21 @@ class ReviewChecks{
                 }
             }
             var buttons=w.Controls.OfType<Panel>().SelectMany(a=>a.Controls.OfType<Button>());
+            using(var timer=new System.Windows.Forms.Timer{Interval=100}){
+                bool seen=false;
+                timer.Tick+=delegate{
+                    var dialog=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Text.StartsWith("Issue register"));
+                    if(dialog==null)return;
+                    timer.Stop();
+                    using(var bmp=new Bitmap(dialog.Width,dialog.Height)){
+                        dialog.DrawToBitmap(bmp,new Rectangle(Point.Empty,dialog.Size));bmp.Save("bin/issues.png");
+                    }
+                    seen=dialog.Controls.OfType<Button>().Any(b=>b.Text=="Record update");
+                    dialog.Close();
+                };
+                timer.Start();buttons.First(b=>b.Text.StartsWith("Issue register")).PerformClick();
+                Verify(seen,"issue register navigation");
+            }
             buttons.First(b=>b.Text.Contains("Start permissive")).PerformClick();
             Verify(buttons.First(b=>b.Text.Contains("Start permissive")).BackColor!=Color.White,"navigate start evidence");
             buttons.First(b=>b.Text=="Finding").PerformClick();
