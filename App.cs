@@ -228,16 +228,16 @@ public class Workbench : Form {
         if(disposing && cache!=null)cache.Dispose();
         base.Dispose(disposing);
     }
+    public void LoadDriveExample(){
+        if(!File.Exists(Demo))return;
+        try{SetRun(Read(Demo),"Synthetic example - Nominal.csv");export.Enabled=true;}
+        catch(Exception ex){status.Text=ex.Message;}
+    }
     [STAThread] static void Main(string[] args){
         Application.EnableVisualStyles();
+        if(args.Length==0){Application.Run(new ReviewWindow());return;}
         var app=new Workbench();
-        app.Shown+=delegate{
-            if(args.Length>0)app.Import(args[0]);
-            else if(File.Exists(Demo)){
-                try{app.SetRun(Read(Demo),"Synthetic example - Nominal.csv");}catch(Exception ex){app.status.Text=ex.Message;return;}
-                app.export.Enabled=true;
-            }
-        };
+        app.Shown+=delegate{app.Import(args[0]);};
         Application.Run(app);
     }
 }

@@ -2,7 +2,15 @@
 
 Open bin\Workbench.exe. The native Windows Forms application runs locally without a web server, network connection, MATLAB or hardware. To rebuild on 64-bit Windows with the .NET Framework 4.x compiler, run build.cmd from this folder. Run test.cmd for the automated suite. Close the app before rebuilding.
 
-## First run
+## Acceptance review prototype
+
+The application opens a synthetic pump-drive project. Select Original, Attempt 2 or Attempt 3 to review failed, passing and inconclusive speed checks. Choose Start permissive to inspect digital signals. The plot uses time relative to start. The evidence row uses file time.
+
+Use New from CSV to start a separate project with your own DRIVE-01 recording. Add retests in chronological order. Save project writes an editable .ewp file containing raw recordings and notes. Open reloads and checks it. Export appendix creates a standalone printable HTML review document. Use your local print dialog for PDF. Keep sensitive data private. See the [product specification](docs/PRODUCT.md).
+
+Choose Engineering tools for the original drive viewer, encoder analysis and acquisition.
+
+## Drive viewer
 
 The bundled Nominal.csv is synthetic. Click either check to locate its evidence. Drag on the plot or use the arrow keys to inspect samples. Open Late.csv for a missed deadline or Gap.csv for missing evidence. Pink shading indicates missing samples. Export evidence writes JSON with the full CSV embedded as base64, SHA-256, requirement revision, verdicts and sample indices. Reopen with Open run to recompute the checks. The hash checks consistency, not authorship. Keep sensitive exports private.
 
