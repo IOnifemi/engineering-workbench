@@ -95,11 +95,11 @@ Criteria revisions require a reason. Prior criteria and verdicts remain in the e
 
 ## Customer reports
 
-In Review select Create report (Ctrl+E). Choose the full evidence report or the shorter review summary. Enter customer, preparer, organisation, document ID, issue, date and classification. Choose an accent colour and optionally a PNG up to 1 MiB, 4096 pixels per side and 8 megapixels. Header preview is illustrative. Verify the exported layout before delivery.
+In Review select Create report (Ctrl+E). Choose the full evidence report, review summary or reduced-disclosure summary. Enter customer, preparer, organisation, document ID, issue, date and classification. Choose an accent colour and optionally a PNG up to 1 MiB, 4096 pixels per side and 8 megapixels. Header preview is illustrative. Verify the exported layout before delivery.
 
 Apply updates the open project. Save project to persist it. Export HTML also applies the current profile. Save profile writes a reusable .ewbrand file with the header fields and embedded logo. Check dates and document numbers when reusing it. Document issue is separate from criteria revision.
 
-Both outputs contain the project title, file names, active criteria, verdicts, open issue count and pending human review. The full report additionally includes notes, source evidence, mappings, historical findings, usernames and issue events. Check for sensitive details. Open the standalone HTML locally and use Print > Microsoft Print to PDF for a PDF copy. Review page breaks before sharing.
+The full report and regular summary contain the project title, file names, active criteria, verdicts, open issue count and pending human review. The full report additionally includes notes, source evidence, mappings, historical findings, usernames and issue events. Check for sensitive details. Open the standalone HTML locally and use Print > Microsoft Print to PDF for a PDF copy. Review page breaks before sharing.
 
 ## Recovery and local diagnostics
 
@@ -110,3 +110,11 @@ The local folder %LOCALAPPDATA%\EngineeringWorkbench\Recovery holds up to three 
 When replacing a saved project, Workbench retains up to three previous versions in the adjacent folder named after the file plus .backups. Use File > Restore saved backup to select a .bak file. Keep a separate off-device backup. Avoid editing one file in multiple instances.
 
 Recovery files contain full unencrypted project data, including embedded recordings. Apply your organisation's retention policy. Acquisition buffers, unsaved standalone tool settings, open dialogs and changes since the latest checkpoint are outside scheduled recovery. A last checkpoint on a UI exception is best effort. These features do not guarantee recovery after power loss.
+
+## Integrity and sharing in 0.3.0-preview
+
+New projects, snapshots and subsequent saves use the EWP-2 envelope. Its SHA-256 checksum covers the complete serialized project, including mappings, criteria, history, branding and notes. Unexpected changes or truncation cause rejection. This detects accidental changes only. Anyone able to replace the file can recalculate the checksum. Legacy projects remain readable without that checksum. Keep an original copy for older versions before resaving. Files and backups remain unencrypted.
+
+Create report defaults to the standard summary. For external review choose Reduced disclosure to withhold branding, customer and project names, original filenames, notes, usernames, history, logo and raw evidence. The requirement identifier, criteria, attempt order, outcomes and outstanding issue count remain visible. Check those values for confidential content before distribution. Full reports require confirmation. Project and evidence files contain original recordings and are not substitutes for reduced reports.
+
+File > About Workbench shows the product version. Each ZIP contains release-manifest.json listing executable SHA-256 values, signature status and direct managed assembly references. This inventory does not cover operating system patches, native dependencies or runtime-loaded components. The installer optionally uses the Windows Script Host shell for shortcuts.

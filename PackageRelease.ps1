@@ -1,6 +1,31 @@
+param([switch]$RequireSigned,[string]$PublisherThumbprint)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
-$files = @("bin/Workbench.exe","bin/Sample-appendix.html","bin/Sample-summary.html","README.md")
+$allowed = @{
+    'System.Windows.Forms'='b77a5c561934e089'; 'mscorlib'='b77a5c561934e089'
+    'System'='b77a5c561934e089'; 'System.Core'='b77a5c561934e089'
+    'System.Drawing'='b03f5f7f11d50a3a'; 'System.Web.Extensions'='31bf3856ad364e35'
+}
+$inventory = foreach ($exe in 'Workbench.exe','Setup.exe') {
+    $path=(Resolve-Path "bin\$exe").Path
+    $bytes=[IO.File]::ReadAllBytes($path)
+    $assembly=[Reflection.Assembly]::ReflectionOnlyLoad($bytes)
+    $references=foreach($r in $assembly.GetReferencedAssemblies()){
+        $token=[BitConverter]::ToString($r.GetPublicKeyToken()).Replace('-','')
+        if (!$allowed.ContainsKey($r.Name) -or $token -ne $allowed[$r.Name] -or $r.Version.ToString() -ne '4.0.0.0'){
+            throw "Unexpected assembly reference $r"
+        }
+        $r.FullName
+    }
+    $signature=Get-AuthenticodeSignature -LiteralPath $path
+    if($RequireSigned -and (!$PublisherThumbprint -or $signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $PublisherThumbprint -or !$signature.TimeStamperCertificate)){
+        throw "$exe requires a valid timestamped signature from the expected publisher."
+    }
+    if($signature.Status -notin 'Valid','NotSigned'){throw "Invalid signature on $exe"}
+    [pscustomobject]@{file=$exe;version=(Get-Item $path).VersionInfo.ProductVersion;sha256=(Get-FileHash $path).Hash;signature=$signature.Status.ToString();references=@($references)}
+}
+if(!$inventory[0].version -or $inventory[0].version -ne $inventory[1].version){throw 'Build versions do not match.'}
+$files = @("bin/Workbench.exe","bin/Sample-appendix.html","bin/Sample-summary.html","bin/Sample-reduced.html","README.md")
 $names = @("Nominal","Gap","Late","Encoder-Estimate","Encoder-Validate","Encoder-Mismatch","Mapped-drive")
 $stage = Join-Path $PSScriptRoot "bin\release"
 if (Test-Path -LiteralPath $stage) { $stage = Join-Path $PSScriptRoot ("bin\release-"+[guid]::NewGuid()) }
@@ -14,6 +39,12 @@ $guide=$guide.Replace(" See the [product specification](docs/PRODUCT.md).","").R
 Set-Content -LiteralPath "$stage\README.md" -Value $guide -Encoding UTF8
 foreach ($name in $names) { Copy-Item -LiteralPath "examples/$name.csv" -Destination "$stage\examples" }
 function Write-Package([string]$name) {
+    $entries=@($inventory | Where-Object {Test-Path -LiteralPath (Join-Path $stage $_.file)})
+    foreach($entry in $entries){
+        if((Get-FileHash (Join-Path $stage $entry.file)).Hash -ne $entry.sha256){throw 'Staged binary changed.'}
+    }
+    [pscustomobject]@{package=$name;executables=$entries;runtime='Windows .NET Framework 4.x';scope='Direct managed references only'} |
+        ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 -LiteralPath "$stage\release-manifest.json"
     $zip = Join-Path $PSScriptRoot "bin\$name.zip"
     Compress-Archive -Path "$stage\*" -DestinationPath $zip -Force
     $hash=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash

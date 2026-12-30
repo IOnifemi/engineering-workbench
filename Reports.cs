@@ -53,7 +53,8 @@ public sealed class ReportDialog:Form {
     readonly PictureBox logo;
     readonly Label preview,customer,reference,strip;
     readonly ComboBox type;
-    public bool Brief {get{return type.SelectedIndex==1;}}
+    public bool Brief {get{return type.SelectedIndex!=0;}}
+    public bool Reduced {get{return type.SelectedIndex==2;}}
     public ReportProfile Profile {get{return draft;}}
     T Put<T>(T c,int x,int y,int w,int h)where T:Control{
         c.SetBounds(x,y,w,h);Controls.Add(c);return c;
@@ -87,8 +88,12 @@ public sealed class ReportDialog:Form {
         });
         Caption("Document type",473,76,390,26);
         type=Put(new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},473,108,401,32);
-        type.Items.AddRange(new[]{"Full report with evidence and history","Review summary with open issue count"});type.SelectedIndex=0;
-        Caption("Header preview",473,154,380,28);
+        type.Items.AddRange(new[]{"Full report with evidence and history","Review summary with open issue count","Reduced disclosure - no customer or file names"});type.SelectedIndex=1;
+        var heading=Caption("Header preview",473,154,380,28);
+        type.SelectedIndexChanged+=delegate{
+            heading.Text=Reduced?"Branding omitted. Rule ID and verdicts retained.":"Header preview";
+            foreach(Control control in new Control[]{strip,logo,preview,customer,reference})control.Visible=!Reduced;
+        };
         strip=Caption("",473,192,401,6);
         logo=Put(new PictureBox{SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.White},473,198,401,68);
         preview=Caption("",473,266,401,54,13,true);

@@ -25,6 +25,16 @@ class ReviewChecks{
         Verify(brief.Contains("Client &lt;A&gt; &amp; B") && brief.Contains("data:image/png;base64,") && brief.Contains("#164F83"),"embedded branding and escaped customer");
         Verify(!brief.Contains("Internal") && !brief.Contains("SHA-256:</b>") && brief.Contains("pending issues:</b> 1"),"summary excludes internal history");
         Verify(ReviewProject.Restore(demo.Serialize()).Report().Contains("Internal action"),"branded full report round trip");
+        var reduced=demo.ReducedReport();
+        Verify(!reduced.Contains("Client") && !reduced.Contains("Internal") && !reduced.Contains("Late.csv") && !reduced.Contains("P-204") && !reduced.Contains("data:image") && reduced.Contains("INCONCLUSIVE"),"reduced disclosure strips identifiers");
+        File.WriteAllText("bin/Sample-reduced.html",reduced);
+        var protectedFile=demo.Serialize();
+        foreach(var text in new[]{"Internal project note","Internal action","Demo Controls"}){
+            try{ReviewProject.Restore(protectedFile.Replace(text,"changed"));throw new Exception("Changed metadata accepted");}
+            catch(InvalidDataException){Verify(true,"detect changed project metadata");}
+        }
+        try{ReviewProject.Restore(protectedFile.Substring(0,protectedFile.Length-1));throw new Exception("truncation accepted");}
+        catch(InvalidDataException){Verify(true,"reject truncated envelope");}
         using(var window=new ReportDialog(p.Branding)){
             window.StartPosition=FormStartPosition.Manual;window.Location=new Point(-10000,-10000);window.ShowInTaskbar=false;window.Show();Application.DoEvents();
             using(var image=new Bitmap(window.Width,window.Height)){
@@ -44,7 +54,7 @@ class ReviewChecks{
         try{p.Add("copy.csv",p.Runs[0].Source);throw new Exception("duplicate");}catch(InvalidDataException){Verify(p.Items.Count==3,"duplicate rejection");}
         var rules=ReviewProject.Example();
         var legacy=new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {rules.Title,rules.Note,rules.Items,rules.Revision});
-        Verify(ReviewProject.Restore(legacy).Rule.Same(Criteria.Default()),"legacy project loads original criteria");
+        Verify(ReviewProject.Restore(legacy).Legacy && !ReviewProject.Restore(ReviewProject.Restore(legacy).Serialize()).Legacy && ReviewProject.Restore(legacy).Rule.Same(Criteria.Default()),"legacy project loads original criteria");
         var proposed=Criteria.Default();proposed.Revision=2;proposed.Id="PUMP-17";proposed.Deadline=600;
         Verify(rules.Evaluate(proposed)[0].Tracking.Verdict=="PASS" && rules.Runs[0].Tracking.Verdict=="FAIL","preview preserves original");
         rules.Revise(proposed);

@@ -32,9 +32,11 @@ public sealed partial class ReviewProject {
         Runs.Add(r);
         Items.Add(new Item{Mapping=mapping,Name=name,Hash=r.Hash,Content=Convert.ToBase64String(raw)});
     }
-    public string Serialize(){return Json().Serialize(this);}
+    [ScriptIgnore] public bool Legacy;
+    public string Serialize(){return ProjectFile.Pack(Json().Serialize(this));}
     public static ReviewProject Restore(string json){
-        var p=Json().Deserialize<ReviewProject>(json);
+        bool legacy;
+        var p=Json().Deserialize<ReviewProject>(ProjectFile.Unpack(json,out legacy));
         if(p==null || (p.Revision!="DRIVE-01/1.0" && p.Revision!="DRIVE-02" && p.Revision!="CONTROL-01") || p.Items==null || p.Items.Count<1 || p.Items.Count>12 ||
             String.IsNullOrWhiteSpace(p.Title) || p.Title.Length>100 || p.Note==null || p.Note.Length>2000)
             throw new InvalidDataException("Invalid project or unsupported rule revision.");
@@ -49,7 +51,7 @@ public sealed partial class ReviewProject {
                 throw new InvalidDataException("Invalid historical results.");
             h.Rule.Validate();
         }
-        var clean=new ReviewProject{Title=p.Title,Note=p.Note,Rule=p.Rule,History=p.History,Revision=p.Revision};
+        var clean=new ReviewProject{Legacy=legacy,Title=p.Title,Note=p.Note,Rule=p.Rule,History=p.History,Revision=p.Revision};
         foreach(var item in p.Items){
             if(item==null || String.IsNullOrWhiteSpace(item.Name) || item.Name.Length>260)throw new InvalidDataException("Invalid recording name.");
             clean.Add(item.Name,Convert.FromBase64String(item.Content),item.Mapping);
@@ -60,6 +62,11 @@ public sealed partial class ReviewProject {
         return clean;
     }
     public ReportProfile Branding=new ReportProfile();
+    public string ReducedReport(){
+        var labels=Items.Select((item,i)=>"Recording "+(i+1)).ToArray();
+        var profile=new ReportProfile{Title="Acceptance results",Classification="Reduced disclosure",Edition=""};
+        return Appendix.Render("Project withheld",labels,Runs.ToArray(),"",null,"",profile,true,OpenCount());
+    }
     public string Report(bool brief=false){return Appendix.Render(Title,Items.Select(x=>x.Name).ToArray(),Runs.ToArray(),Note,History,IssueReport(),Branding,brief,OpenCount());}
     public static ReviewProject Example(){
         var p=new ReviewProject{Title="P-204   /   Pump drive FAT   (synthetic)"};
@@ -236,7 +243,7 @@ public partial class ReviewWindow:Form {
     void State(){
         ScheduleRecovery();
         if(project!=null)issueButton.Text="Issue register     ("+project.OpenCount()+" open)";
-        status.Text=dirty?"Unsaved changes":"Pending human review";
+        status.Text=dirty?"Unsaved changes":project!=null && project.Legacy?"Legacy file - resave":"Pending human review";
     }
     void Page(int i){
         page=i;grid.Visible=i==0;details.Visible=i==1;notes.Visible=i==2;
@@ -257,6 +264,7 @@ public partial class ReviewWindow:Form {
         });
         menu.Items.Add(new ToolStripSeparator());
         item("Load example",delegate{if(Discard()){LoadProject(ReviewProject.Example(),1);Navigate(1);}});
+        item("About Workbench",delegate{MessageBox.Show(this,"Engineering Workbench  "+Application.ProductVersion+"\r\nLocal evaluation build\r\nProject format EWP-2","About Workbench");});
         item("Exit",Close);
         menu.Closed+=delegate{BeginInvoke(new Action(menu.Dispose));};
         menu.Show(header,header.Width-270,45);
@@ -325,7 +333,7 @@ public partial class ReviewWindow:Form {
         }
     }
     void Write(bool report){
-        bool brief=false;
+        bool brief=false,reduced=false;
         if(report){
             using(var dialog=new ReportDialog(project.Branding)){
                 var choice=dialog.ShowDialog(this);
@@ -334,17 +342,18 @@ public partial class ReviewWindow:Form {
                     project.Branding=dialog.Profile;dirty=true;State();
                 }
                 if(choice==DialogResult.Yes)return;
-                brief=dialog.Brief;
+                brief=dialog.Brief;reduced=dialog.Reduced;
+                if(!brief && MessageBox.Show(this,"Full reports may include operator names, filenames, notes, changes and issue details. Export this information?","Confirm disclosure",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             }
         }
         using(var d=new SaveFileDialog{Filter=report?"Printable HTML|*.html":"Workbench project|*.ewp",FileName=report?(brief?"Review-summary.html":"Verification-report.html"):"Review.ewp"}){
             if(d.ShowDialog(this)!=DialogResult.OK)return;
             string path=d.FileName;
             if(!path.EndsWith(report?".html":".ewp",StringComparison.OrdinalIgnoreCase))throw new IOException("Use the selected file type.");
-            var content=report?project.Report(brief):project.Serialize();
+            var content=report?(reduced?project.ReducedReport():project.Report(brief)):project.Serialize();
             if(!report){
                 RecoveryStore.Save(path,content);
-                dirty=false;State();ClearSession();return;
+                project.Legacy=false;dirty=false;State();ClearSession();return;
             }
             string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try{
