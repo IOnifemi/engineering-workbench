@@ -1,0 +1,9 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+set "CSC=%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if not exist bin mkdir bin
+"%CSC%" /nologo /optimize+ /target:winexe /out:bin\Workbench.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll App.cs Engine.cs
+if errorlevel 1 exit /b 1
+if not exist bin\examples mkdir bin\examples
+copy /Y examples\*.csv bin\examples\ >nul

@@ -9,7 +9,7 @@ Start with one encoder-equipped DC motor. It exercises calibration, identificati
 ## Architecture
 
 - A versioned JSON project links subsystem, interface, requirement revision, I/O mapping, units, calibration, test procedure and verdict. Mark results stale when linked inputs change.
-- A standalone local HTML/JavaScript viewer imports CSV and JSON without a server for the first increment. Keep analysis independent of rendering. Use a local acquisition process later for device access and timestamped streaming to the viewer. Select its runtime after checking the intended host. Keep replay usable without it.
+- A native Windows Forms desktop executable imports CSV and JSON locally without a server. Keep analysis independent of rendering. Use a local acquisition process later for device access and timestamped streaming to the viewer. Select its runtime after checking the intended host. Keep replay usable without it.
 - Each data source implements identify, capabilities, configure, start, read and stop. Separate recording, deployment and command permissions. Default to replay. Do not expose a generic device-write interface.
 - A portable C controller owns initialization, one fixed-period step and reset. Isolate hardware timers, encoder capture, PWM and watchdog behind a target adapter. The target owns deadlines and output disable. Windows handles experiment setup, visualization and evidence.
 - Preserve original data, sample sequence, device ticks, time base, host receipt time, units, quality flags and configuration hash. Use a common marker or measured clock mapping for multiple devices. If timing uncertainty can change a verdict, return inconclusive.
@@ -28,9 +28,9 @@ Start with one encoder-equipped DC motor. It exercises calibration, identificati
 | 7. Physical validation and automation | Run the secured motor bench after readiness review. Correlate LOGO! permissive events with controller telemetry | Compare bench and HIL results under matched conditions, record model error and verify independent stop. Report sequencing separately from speed tracking |
 | 8. Vehicle reuse | Apply the same evidence model to Jetson propulsion, steering and LiDAR recordings | Verify time alignment and dropped-scan reporting on archived runs before a separate motion review |
 
-## First Claude assignment
+## First increment acceptance contract
 
-Build only offline import, timeline, checks and export. No device access or new packages. Use synthetic fixtures clearly labelled as such. The manager supplies expected results and reviews boundary cases independently.
+The first release covers offline import, timeline, checks and export. No device access or new packages. Use synthetic fixtures clearly labelled as such. The manager supplies expected results and reviews boundary cases independently.
 
 CSV columns are time_ms, ready, start, target_rpm, measured_rpm and duty_pct. For this fixture only, use 100 ms samples, a start edge at 100 ms, target 1000 rpm, inclusive band 950 to 1050 rpm, entry by 500 ms after start and continuous sampled dwell of 300 ms. Require ready high before and at start. Evaluate deadline at entry and confirm dwell afterward. These values are test data only.
 
