@@ -39,8 +39,8 @@ public partial class ReviewWindow {
     int route=1;
     public int ActivePage {get{return route;}}
     void BuildShell(){
-        string[] names={"Home","Review","Drive viewer","Encoder analysis","Acquisition"};
-        int[] widths={78,86,120,156,119};
+        string[] names={"Home","Review","Drive viewer","Encoder analysis","Acquisition","Projects"};
+        int[] widths={78,86,120,144,112,96};
         routes=new Button[names.Length];
         int x=185;
         for(int i=0;i<names.Length;i++){
@@ -53,7 +53,7 @@ public partial class ReviewWindow {
             };
             x+=widths[i];
         }
-        liveState=Caption(header,"",755,0,165,52,9,Color.Aquamarine,true);
+        liveState=Caption(header,"",831,0,165,52,9,Color.Aquamarine,true);
         home=Put(this,new Panel{BackColor=Studio.Surface},0,52,ClientSize.Width,ClientSize.Height-52);
         home.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
         var intro=Put(home,new SignalBanner(),32,28,home.Width-64,238);
@@ -81,6 +81,7 @@ public partial class ReviewWindow {
             b.Width=275;b.ForeColor=Accent;
             Caption(shortcuts,hints[i],30,y+36,284,27,9,Slate);
         }
+        CreateProjects();
         Resize+=delegate{LayoutShell();};
         LayoutShell();
     }
@@ -88,7 +89,7 @@ public partial class ReviewWindow {
         if(routes==null)return;
         if(ClientSize.Width<800 || ClientSize.Height<440)return;
         foreach(Form f in new Form[]{drive,encoder,capture})if(f!=null)f.SetBounds(0,52,ClientSize.Width,ClientSize.Height-52);
-        liveState.Width=Math.Max(10,ClientSize.Width-875);
+        liveState.Width=Math.Max(10,ClientSize.Width-948);
     }
     T Embed<T>(T tool) where T:Form{
         tool.TopLevel=false;tool.MinimumSize=Size.Empty;tool.FormBorderStyle=FormBorderStyle.None;
@@ -96,7 +97,7 @@ public partial class ReviewWindow {
         return tool;
     }
     public void Navigate(int next){
-        if(next<0 || next>4)return;
+        if(next<0 || next>5)return;
         if(next==2 && drive==null){
             drive=Embed(new Workbench());
             if(project!=null)drive.ShowRecording(project.Runs[index],project.Items[index].Name);
@@ -106,6 +107,9 @@ public partial class ReviewWindow {
             capture=Embed(new AcquisitionWindow());
             capture.ActivityChanged+=delegate{liveState.Text=capture.RecordingActive?"●  Recording":capture.HasRecording?"●  Unsaved capture":"";};
         }
+        if(next==5 && project==null){MessageBox.Show(this,"Open a project or import a log first.");return;}
+        if(next==5)RefreshProjects();
+        projects.Visible=next==5;
         route=next;
         SuspendLayout();
         for(int i=0;i<routes.Length;i++){

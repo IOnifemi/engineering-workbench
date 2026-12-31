@@ -1,10 +1,10 @@
-# Engineering Workbench for Windows
+﻿# Engineering Workbench for Windows
 
 Open Workbench.exe from the extracted portable package or bin\Workbench.exe from the development checkout. The separate setup bundle includes INSTALL.md for per-user installation. The native Windows Forms application runs locally without a web server, network connection, MATLAB or hardware. To rebuild on 64-bit Windows with the .NET Framework 4.x compiler, run build.cmd from this folder. Run test.cmd for the automated suite. Close the app before rebuilding.
 
 ## Acceptance review prototype
 
-The app opens on Home with a synthetic pump-drive project ready to explore. Choose Continue review to see the run history. Use Ctrl+1 through Ctrl+5 for Home, Review, Drive viewer, Encoder analysis and Acquisition. The top tabs retain each tool's state during the session. Acquisition continues while you switch tabs. Check the recording indicator and stop and save your capture separately. Project files contain review data only.
+The app opens on Home with a synthetic pump-drive project ready to explore. Choose Continue review to see the run history. Use Ctrl+1 through Ctrl+6 for Home, Review, Drive viewer, Encoder analysis, Acquisition and Projects. The top tabs retain each tool's state during the session. Acquisition continues while you switch tabs. Check the recording indicator and stop and save your capture separately. Project files contain review data and project registers.
 
 Drag the divider above Source data to resize the lower panel, or double-click it to restore the default. In Drive viewer, scroll over the plot to zoom and double-click to fit the whole recording.
  Select Original, Retest 1 or Retest 2 to review failed, passing and inconclusive speed checks. Choose Start permissive to inspect digital signals. The plot uses time relative to start. The evidence row uses file time.
@@ -113,8 +113,19 @@ Recovery files contain full unencrypted project data, including embedded recordi
 
 ## Integrity and sharing in 0.3.0-preview
 
-New projects, snapshots and subsequent saves use the EWP-2 envelope. Its SHA-256 checksum covers the complete serialized project, including mappings, criteria, history, branding and notes. Unexpected changes or truncation cause rejection. This detects accidental changes only. Anyone able to replace the file can recalculate the checksum. Legacy projects remain readable without that checksum. Keep an original copy for older versions before resaving. Files and backups remain unencrypted.
+Version 0.3.0 introduced the EWP-2 envelope. Its SHA-256 checksum covers the complete serialized project, including mappings, criteria, history, branding and notes. Unexpected changes or truncation cause rejection. This detects accidental changes only. Anyone able to replace the file can recalculate the checksum. Legacy projects remain readable without that checksum. Keep an original copy for older versions before resaving. Files and backups remain unencrypted.
 
 Create report defaults to the standard summary. For external review choose Reduced disclosure to withhold branding, customer and project names, original filenames, notes, usernames, history, logo and raw evidence. The requirement identifier, criteria, attempt order, outcomes and outstanding issue count remain visible. Check those values for confidential content before distribution. Full reports require confirmation. Project and evidence files contain original recordings and are not substitutes for reduced reports.
 
 File > About Workbench shows the product version. Each ZIP contains release-manifest.json listing executable SHA-256 values, signature status and direct managed assembly references. This inventory does not cover operating system patches, native dependencies or runtime-loaded components. The installer optionally uses the Windows Script Host shell for shortcuts.
+
+## Project workspace in 0.4.0-preview
+
+Open Projects (Ctrl+6) to explore the synthetic pump example. For your own work, import a new recording first. Use Rename and Save project to create a local .ewp file. Under Project files, choose a folder and double-click a project to switch. One project is active at a time. The folder selection lasts for this session.
+
+1. Add equipment in Assets. In Overview, use Set asset to assign the original recording and every retest to one asset. Keep separate test series in separate files.
+2. Add requirements with a revision and optional parent ID. Start and Speed use the current project criteria. Manual requirements and those for other assets remain unverified. Changing the assignment or criteria changes the current matrix. Archive a project copy and export before revising it.
+3. Open Traceability and double-click an automated result to review its source. Export matrix writes CSV with identifiers, titles, recording names and hashes. Review these details before sharing. Overview counts run checks once each, regardless of how many requirements refer to them.
+4. Use Documents for revision references. Attachments are neither embedded nor opened. Remove dependent entries before deleting an asset or parent requirement.
+
+Saves and recovery snapshots use EWP-3 with the same payload checksum as EWP-2. Older files open with empty registers. Retain the original if you need to use an earlier application version.

@@ -8,3 +8,4 @@ Next useful verification is print pagination with long issue histories and a rea
 Deployment pilot added. Setup.cs implements per-user setup. PackageRelease.ps1 builds portable and setup ZIPs plus SHA-256 sidecars. See INSTALL.md. Live shortcut, signing and rollback qualification remain outstanding.
 Reliability milestone: RecoveryStore.cs and Reliability.cs handle local project checkpoints, replacement backups and limited diagnostics. tests/RecoveryChecks.cs includes a child-process exit simulation. See README.md for limits. Do not use real customer projects in fault tests.
 0.3.0-preview: EWP-2 project checksum, reduced-disclosure reports and release manifests. See RELEASE.md for strict signed packaging. No publisher certificate supplied.
+0.4.0-preview adds Projects (Ctrl+6), asset-scoped traceability, document references and EWP-3. Run test.cmd for migration, navigation and attribution checks.

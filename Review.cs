@@ -57,6 +57,8 @@ public sealed partial class ReviewProject {
             clean.Add(item.Name,Convert.FromBase64String(item.Content),item.Mapping);
             if(clean.Runs.Last().Hash!=item.Hash)throw new InvalidDataException("Recording hash mismatch.");
         }
+        if(p.Register==null)throw new InvalidDataException("Missing registers.");
+        p.Register.Validate();clean.Register=p.Register;
         clean.Branding=p.Branding??new ReportProfile();clean.Branding.Validate();
         clean.RestoreIssues(p.Issues);
         return clean;
@@ -70,6 +72,12 @@ public sealed partial class ReviewProject {
     public string Report(bool brief=false){return Appendix.Render(Title,Items.Select(x=>x.Name).ToArray(),Runs.ToArray(),Note,History,IssueReport(),Branding,brief,OpenCount());}
     public static ReviewProject Example(){
         var p=new ReviewProject{Title="P-204   /   Pump drive FAT   (synthetic)"};
+        p.Register.Assets.Add(new AssetRow{Id="P-204",Name="Transfer pump",Type="Motor drive",Location="Test bay 2"});
+        p.Register.TestAsset="P-204";
+        p.Register.Requirements.Add(new RequirementRow{Id="SYS-01",Title="Pump acceptance review",Check="Manual",Revision="A",Asset="P-204"});
+        p.Register.Requirements.Add(new RequirementRow{Id="CTL-01",Parent="SYS-01",Title="Start permissive",Check="Start",Revision="A",Asset="P-204"});
+        p.Register.Requirements.Add(new RequirementRow{Id="CTL-02",Parent="SYS-01",Title="Speed tracking",Check="Speed",Revision="B",Asset="P-204"});
+        p.Register.Documents.Add(new DocumentRow{Id="FAT-204",Revision="01",Title="Pump acceptance procedure",Asset="P-204",Reference="Synthetic demonstration"});
         foreach(string f in new[]{"Late.csv","Nominal.csv","Gap.csv"})
             p.Add(f,File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"examples",f)));
         return p;
@@ -271,7 +279,7 @@ public partial class ReviewWindow:Form {
     }
     protected override bool ProcessCmdKey(ref Message m,Keys k){
         try{
-            if((k & Keys.Modifiers)==Keys.Control && (int)(k & Keys.KeyCode)>=(int)Keys.D1 && (int)(k & Keys.KeyCode)<=(int)Keys.D5)Navigate((int)(k & Keys.KeyCode)-(int)Keys.D1);
+            if((k & Keys.Modifiers)==Keys.Control && (int)(k & Keys.KeyCode)>=(int)Keys.D1 && (int)(k & Keys.KeyCode)<=(int)Keys.D6)Navigate((int)(k & Keys.KeyCode)-(int)Keys.D1);
             else if(k==(Keys.Control|Keys.S)){Navigate(1);save.PerformClick();}
             else if(k==(Keys.Control|Keys.O))OpenProject();
             else if(k==(Keys.Control|Keys.N))Import(true);
@@ -329,7 +337,7 @@ public partial class ReviewWindow:Form {
         using(var d=new OpenFileDialog{Filter="Workbench project|*.ewp"}){
             if(d.ShowDialog(this)!=DialogResult.OK)return;
             if(new FileInfo(d.FileName).Length>24000000)throw new IOException("Project exceeds size limit.");
-            var p=ReviewProject.Restore(File.ReadAllText(d.FileName));LoadProject(p,p.Items.Count-1);Navigate(1);
+            var p=ReviewProject.Restore(File.ReadAllText(d.FileName));libraryFolder=Path.GetDirectoryName(d.FileName);LoadProject(p,p.Items.Count-1);Navigate(1);
         }
     }
     void Write(bool report){
@@ -352,7 +360,7 @@ public partial class ReviewWindow:Form {
             if(!path.EndsWith(report?".html":".ewp",StringComparison.OrdinalIgnoreCase))throw new IOException("Use the selected file type.");
             var content=report?(reduced?project.ReducedReport():project.Report(brief)):project.Serialize();
             if(!report){
-                RecoveryStore.Save(path,content);
+                RecoveryStore.Save(path,content);libraryFolder=Path.GetDirectoryName(path);
                 project.Legacy=false;dirty=false;State();ClearSession();return;
             }
             string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";

@@ -4,7 +4,7 @@ using System.Text;
 using System.Security.Cryptography;
 
 public static class ProjectFile {
-    const string Prefix="{\"format\":\"EWP-2\",\"sha256\":\"";
+    const string Prefix="{\"format\":\"EWP-3\",\"sha256\":\"";
     const string Separator="\",\"payload\":";
     const int Limit=24000000;
     static readonly Encoding Utf8=new UTF8Encoding(false,true);
@@ -20,7 +20,7 @@ public static class ProjectFile {
     public static string Unpack(string input,out bool legacy){
         if(String.IsNullOrWhiteSpace(input) || Utf8.GetByteCount(input)>Limit)
             throw new InvalidDataException("Empty or oversized project.");
-        legacy=!input.StartsWith(Prefix,StringComparison.Ordinal);
+        legacy=!input.StartsWith(Prefix,StringComparison.Ordinal) && !input.StartsWith(Prefix.Replace("EWP-3","EWP-2"),StringComparison.Ordinal);
         if(legacy){
             if(!input.TrimStart().StartsWith("{") || input.Contains("\"payload\":") || input.Contains("\"format\":\"EWP-"))
                 throw new InvalidDataException("Unsupported or damaged project header.");
