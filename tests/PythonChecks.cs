@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -13,10 +14,31 @@ static class PythonChecks {
         var clock=Stopwatch.StartNew();
         while(!done()){if(clock.ElapsedMilliseconds>ms)throw new Exception("Python timeout: "+label);Application.DoEvents();Thread.Sleep(5);}
     }
+    static string State(PythonWindow w){
+        string output=w.Output;
+        return " [ready="+w.Ready+", failed="+w.Failed+", busy="+w.Busy+", console code page="+Console.InputEncoding.CodePage+"]\nCommand window:\n"+output.Substring(Math.Max(0,output.Length-4000));
+    }
+    // Interpreter startup includes a cold NumPy import, so it has its own limit, separate from the command limit.
+    static void Started(PythonWindow w,string label){
+        var clock=Stopwatch.StartNew();
+        while(!w.Ready && !w.Failed && clock.ElapsedMilliseconds<60000){Application.DoEvents();Thread.Sleep(5);}
+        if(!w.Ready)throw new Exception("Python did not become ready: "+label+State(w));
+        Console.WriteLine("python ready in "+clock.ElapsedMilliseconds+" ms ("+label+")");
+        Check(true,label);
+    }
     static string Ask(PythonWindow w,string code){
-        int from=w.Output.Length;w.Execute(code);Wait(()=>!w.Busy,15000,code);return w.Output.Substring(from);
+        int from=w.Output.Length;w.Execute(code);
+        try{Wait(()=>!w.Busy && !w.Failed,15000,code);}catch(Exception e){throw new Exception(e.Message+State(w));}
+        return w.Output.Substring(from);
     }
     public static int Test(){
+        // A UTF-8 console, as on hosted CI, makes .NET prefix the child's input with a byte order mark. Cover that and the plain case.
+        var console=Console.InputEncoding;
+        try{Console.InputEncoding=new UTF8Encoding(true);Interpreter();}
+        finally{Console.InputEncoding=console;}
+        return n;
+    }
+    static void Interpreter(){
         using(var shell=new ReviewWindow()){
             shell.StartPosition=FormStartPosition.Manual;shell.Location=new Point(-10000,-10000);shell.ShowInTaskbar=false;shell.Show();
             shell.Navigate(8);Application.DoEvents();
@@ -25,8 +47,9 @@ static class PythonChecks {
             var run=w.Controls.OfType<Button>().Single(b=>b.Text=="Run script");
             if(!PythonSession.Available){
                 Check(!run.Enabled && w.Output.Contains("GetPython.ps1"),"missing runtime is explained");
-                Console.WriteLine("SKIP python interpreter checks: runtime not fetched");return n;
+                Console.WriteLine("SKIP python interpreter checks: runtime not fetched");return;
             }
+            Started(w,"starts when input carries a byte order mark");
             Check(Ask(w,"2+3").Contains("\n5\n"),"expression echo");
             Check(Ask(w,"ans*2").Contains("\n10\n"),"ans holds the last result");
             Check(!Ask(w,"7*6;").Contains("42"),"semicolon suppresses echo");
@@ -54,10 +77,12 @@ static class PythonChecks {
             var variables=w.Controls.OfType<ListBox>().Single();
             Check(variables.Items.Cast<string>().Any(s=>s.StartsWith("x, ndarray")) && variables.Items.Cast<string>().Any(s=>s.StartsWith("t, ndarray") && s.Contains("min 0, max 1400")) && !variables.Items.Cast<string>().Any(s=>s.StartsWith("np")),"variables pane");
             using(var b=new Bitmap(shell.Width,shell.Height)){shell.DrawToBitmap(b,new Rectangle(Point.Empty,shell.Size));b.Save("bin/python.png");}
-            Ask(w,"import os; os._exit(3)");
-            Wait(()=>w.Output.Contains("restarted") && run.Enabled,15000,"restart");
+            Console.InputEncoding=new UTF8Encoding(false);
+            w.Execute("import os; os._exit(3)");
+            Wait(()=>w.Output.Contains("restarted"),15000,"restart");
+            Check(w.Output.Contains("Exit code 3"),"exit code reported");
+            Started(w,"restarts when input has no byte order mark");
             Check(Ask(w,"run.name").Contains("Late.csv") && Ask(w,"x").Contains("NameError"),"recovers from interpreter exit");
         }
-        return n;
     }
 }

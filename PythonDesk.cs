@@ -17,14 +17,28 @@ public sealed class PythonSession:IDisposable {
     public static string Interpreter {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"python","python.exe");}}
     public static bool Available {get{return File.Exists(Interpreter);}}
     static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=int.MaxValue};}
-    public PythonSession(Action<Dictionary<string,object>> message,Action exited){
+    public PythonSession(Action<Dictionary<string,object>> message,Action<string> exited){
         string bridge;
         using(var reader=new StreamReader(typeof(PythonSession).Assembly.GetManifestResourceStream("bridge.py")))bridge=reader.ReadToEnd();
         // -I ignores user site-packages and PYTHON* variables, so behaviour matches the bundled runtime everywhere.
-        process=new Process{EnableRaisingEvents=true,StartInfo=new ProcessStartInfo(Interpreter,"-I -B -u -X utf8 -c \"import sys,json;exec(compile(json.loads(sys.stdin.readline()),'bridge','exec'))\""){
+        // With a UTF-8 console code page, .NET Framework puts a byte order mark on the child's input before anything we write, so the first line drops it.
+        process=new Process{EnableRaisingEvents=true,StartInfo=new ProcessStartInfo(Interpreter,"-I -B -u -X utf8 -c \"import sys,json;exec(compile(json.loads(sys.stdin.readline().lstrip(chr(65279))),'bridge','exec'))\""){
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8,
+            RedirectStandardError=true,StandardErrorEncoding=Encoding.UTF8,
             WorkingDirectory=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)}};
         process.Start();
+        // Only startup failures and native crashes reach stderr. Drain it, keep the tail for the window and pass it on to any console.
+        var errors=new Queue<string>();
+        var drain=new Thread(delegate(){
+            try{
+                string line;
+                while((line=process.StandardError.ReadLine())!=null){
+                    Console.Error.WriteLine(line);
+                    lock(errors){errors.Enqueue(line.Length>500?line.Substring(0,500):line);if(errors.Count>20)errors.Dequeue();}
+                }
+            }catch(IOException){}
+        }){IsBackground=true,Name="Python errors"};
+        drain.Start();
         var thread=new Thread(delegate(){
             try{
                 string line;
@@ -33,7 +47,9 @@ public sealed class PythonSession:IDisposable {
                     if(data!=null)message(data);
                 }
             }catch(Exception e){if(!closed)message(new Dictionary<string,object>{{"t","err"},{"s",e.Message+"\n"}});}
-            exited();
+            string status=process.WaitForExit(2000)?"Exit code "+process.ExitCode:"The process stopped responding";
+            drain.Join(2000);
+            lock(errors)exited(status+"\n"+string.Concat(errors.Select(x=>x+"\n")));
         }){IsBackground=true,Name="Python output"};
         thread.Start();
         Send(bridge);
@@ -90,6 +106,8 @@ public sealed class PythonWindow:StudioForm {
     string path;
     bool busy,edited,loading,showFigure;
     public bool Busy {get{return busy;}}
+    public bool Ready {get{return started;}}
+    public bool Failed {get{return failed;}}
     public string Output {get{return console.Text;}}
     public int FigureLines {get{return figure.Count;}}
     T Add<T>(T c) where T:Control{Controls.Add(c);return c;}
@@ -140,7 +158,7 @@ public sealed class PythonWindow:StudioForm {
         if(!PythonSession.Available){
             about.Text="Runtime not included in this build";
             Write("The Python runtime is missing from this build.\nRun GetPython.ps1 in the source folder, then rebuild.\n",Studio.Gold);
-        }else{about.Text="Starting";Launch();}
+        }else Launch();
         Toggle();Arrange();
     }
     void Arrange(){
@@ -173,18 +191,20 @@ public sealed class PythonWindow:StudioForm {
     void Describe(){save.Text=edited?"Save script *":"Save script";scriptTab.Text=path==null?"Script":Path.GetFileName(path);Arrange();}
     void Launch(){
         if(session!=null)session.Dispose();
-        int mine=++generation;busy=false;patience.Stop();rows.Clear();variables.Items.Clear();
+        int mine=++generation;busy=started=failed=false;patience.Stop();rows.Clear();variables.Items.Clear();about.Text="Starting";
         if(!IsHandleCreated)CreateHandle();
         Action<Action> post=a=>{try{if(!IsDisposed)BeginInvoke(new Action(delegate{if(mine==generation && !IsDisposed)a();}));}catch(InvalidOperationException){}};
-        session=new PythonSession(m=>post(()=>Receive(m)),()=>post(Exited));
+        session=new PythonSession(m=>post(()=>Receive(m)),detail=>post(()=>Exited(detail)));
         if(runs.Count>0)session.Recordings(names,runs,active);
         Toggle();
     }
-    void Exited(){
-        Write("The interpreter closed and was restarted. Variables were cleared.\n",Studio.Gold);
-        if(started)Launch();else about.Text="The Python runtime did not start";
+    void Exited(string detail){
+        if(started){Write("The interpreter closed and was restarted. Variables were cleared.\n"+detail,Studio.Gold);Launch();return;}
+        // Never ready: do not restart in a loop, and do not accept commands that nothing will answer.
+        session.Dispose();session=null;failed=true;busy=false;patience.Stop();about.Text="The Python runtime did not start";
+        Write("The Python runtime did not start. Select Reset to try again.\n"+detail,Studio.Red);Toggle();
     }
-    bool started;
+    bool started,failed;
     void Receive(Dictionary<string,object> m){
         switch((string)m["t"]){
             case "ready":
@@ -206,7 +226,7 @@ public sealed class PythonWindow:StudioForm {
     }
     void Toggle(){
         bool ready=session!=null && !busy;
-        execute.Enabled=ready;stop.Enabled=busy;reset.Enabled=session!=null;input.ReadOnly=!ready;
+        execute.Enabled=ready;stop.Enabled=busy;reset.Enabled=PythonSession.Available;input.ReadOnly=!ready;
         execute.Text=busy?"Running":"Run script";Arrange();
     }
     void Write(string text,Color color){
