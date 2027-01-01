@@ -1,0 +1,26 @@
+name: Feature request
+description: Propose an engineering workflow or product improvement.
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: Use public, synthetic examples only. Avoid customer identifiers and proprietary data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Engineering problem and current workaround
+      description: Who encounters it and what decision is blocked?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How could we verify the improvement?
+      description: Give a sample input and measurable expected result.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Equipment, interfaces and constraints
+      description: Note timing, units, data sizes and any hardware dependencies.

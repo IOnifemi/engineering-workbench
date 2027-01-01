@@ -65,7 +65,7 @@ public sealed class MotorWindow : StudioForm {
     readonly StudioButton train, validate, analyze, summary, samples, example, clear;
     readonly NumericUpDown counts;
     readonly StudioCheck reverse, residual;
-    readonly Label feedback, source, legend;
+    readonly Label heading, feedback, source, legend;
     readonly StatStrip metrics;
     readonly Graph graph;
     string estimationPath, validationPath;
@@ -93,7 +93,7 @@ public sealed class MotorWindow : StudioForm {
         ClientSize=new Size(1070,700);
         MinimumSize=Size;
         Studio.HeaderRule(this);Studio.RailRule(this);
-        TextLine("Encoder analysis",24,14,330,28,Studio.Title,Studio.Ink);
+        heading=TextLine("Encoder analysis",24,14,330,28,Studio.Title,Studio.Ink);
         source=TextLine("",24,43,500,20,Studio.Small,Studio.Muted);
         example=ButtonAt("Synthetic example",0,0,0,delegate{LoadExample();});
         samples=ButtonAt("Export samples",0,0,0,delegate{Save(false);});
@@ -123,7 +123,7 @@ public sealed class MotorWindow : StudioForm {
     void Arrange(){
         int x=Studio.RailWidth+Studio.Gutter,w=ClientSize.Width-x-24,h=ClientSize.Height;
         int left=Studio.Actions(ClientSize.Width-24,20,example,samples,summary);
-        source.Width=left-40;
+        heading.Width=source.Width=left-40;
         metrics.SetBounds(x,92,w,62);
         graph.SetBounds(x,168,w,h-168-54);
         residual.SetBounds(x+w-residual.Width,h-44,residual.Width,28);

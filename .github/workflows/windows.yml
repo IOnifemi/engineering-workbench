@@ -1,0 +1,55 @@
+name: Windows validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: Windows build and tests
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare pinned Python and NumPy
+        run: .\GetPython.ps1
+      - name: Build, run application and installer tests, package both editions
+        run: |
+          .\package.cmd
+          if ($LASTEXITCODE -ne 0) { throw "Packaging failed ($LASTEXITCODE)" }
+      - name: Check package contents and runtime
+        run: |
+          .\VerifyRelease.ps1
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $version = (Get-Item bin\Workbench.exe).VersionInfo.ProductVersion
+            if ($env:GITHUB_REF_NAME -cne "v$version") { throw "Tag must match v$version" }
+          }
+      - name: Save unsigned evaluation packages
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Workbench-Windows-x64-${{ github.sha }}
+          path: |
+            bin/EngineeringWorkbench.zip
+            bin/EngineeringWorkbench.zip.sha256
+            bin/EngineeringWorkbench-Setup.zip
+            bin/EngineeringWorkbench-Setup.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
