@@ -1,4 +1,4 @@
-# Windows deployment pilot
+﻿# Windows deployment pilot
 
 This is an unsigned internal evaluation build. Use only an archive from a trusted source. Compare the SHA-256 of the downloaded ZIP with a separately trusted value before extracting it. A checksum bundled with a file is useful for detecting corruption but does not authenticate its publisher. Follow your organisation's software approval process.
 
@@ -17,6 +17,6 @@ Test under a standard account on each supported Windows configuration. Verify sh
 
 ## Setup details
 
-Setup installs Workbench.exe and seven sample recordings under %LOCALAPPDATA%\Programs\EngineeringWorkbench. The Start menu shortcut is optional. To remove, reopen the extracted Setup.exe and select removal. Setup does not register an Apps & Features entry. Edited example files and unrelated project files are retained. A marker may remain when personal files are present.
+Setup installs Workbench.exe, the bundled Python and NumPy runtime with its licenses, and seven sample recordings under %LOCALAPPDATA%\Programs\EngineeringWorkbench. The Start menu shortcut is optional. To remove, reopen the extracted Setup.exe and select removal. Setup does not register an Apps & Features entry. Edited example files and unrelated project files are retained. A marker may remain when personal files are present.
 
 The installer refuses linked or redirected installation paths. It does not compare release versions or offer automatic rollback. Check the selected release before updating. If an update is interrupted, close the app and rerun the same trusted installer. The portable ZIP remains available independently.

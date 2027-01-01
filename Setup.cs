@@ -23,6 +23,27 @@ public static class Deployment
         @"examples\Gap.csv", @"examples\Late.csv", @"examples\Mapped-drive.csv", @"examples\Nominal.csv"
     };
 
+    static readonly Dictionary<string,string> Runtime = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+    static Deployment()
+    {
+        using (var stream = typeof(Deployment).Assembly.GetManifestResourceStream("runtime.sha256"))
+        {
+            if (stream == null) return;
+            var names = new List<string>(Allowed);
+            using (var reader = new StreamReader(stream))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    var parts = line.Split('|');
+                    Runtime.Add(parts[1],parts[0]);
+                    names.Add(parts[1]);
+                }
+            }
+            Allowed = names.ToArray();
+        }
+    }
+
     // Returns relative paths that were left alone because the user changed or created them.
     public static IList<string> Install(string source, string destination)
     {
@@ -39,6 +60,8 @@ public static class Deployment
             if (!File.Exists(from))
                 throw new FileNotFoundException("Missing from the package: " + name + ". Extract the whole ZIP first.");
             fresh[name] = Hash(from);
+            if (Runtime.ContainsKey(name) && fresh[name] != Runtime[name])
+                throw new InvalidDataException("Runtime verification failed for " + name);
         }
 
         Dictionary<string, HashSet<string>> owned = Inspect(destination);
@@ -56,6 +79,8 @@ public static class Deployment
             if (Owns(owned, name, current)) copy.Add(name);
             else if (name == Executable)
                 throw new InvalidOperationException("The installed Workbench.exe was changed outside Setup. Move it elsewhere, then retry. Nothing was changed.");
+            else if (Runtime.ContainsKey(name))
+                throw new InvalidOperationException("Modified runtime file. Move it before updating: " + name);
             else kept.Add(name);
         }
         if (copy.Contains(Executable)) RequireUnlocked(Path.Combine(destination, Executable));
@@ -69,7 +94,10 @@ public static class Deployment
             if (!kept.Contains(name)) Add(record, name, fresh[name]);
         WriteMarker(destination, record);
 
-        foreach (string name in copy) // Workbench.exe is first.
+        foreach (string name in copy)
+            if (Runtime.ContainsKey(name)) CreateDirectory(Path.GetDirectoryName(Path.Combine(destination,name)));
+
+        foreach (string name in copy)
             Put(Path.Combine(destination, name), temp =>
             {
                 File.Copy(Path.Combine(source, name), temp);
@@ -113,6 +141,13 @@ public static class Deployment
         string examples = Path.Combine(destination, "examples");
         RejectLinks(examples);
         DeleteIfEmpty(examples);
+        var dirs = new HashSet<string>();
+        foreach (string name in Runtime.Keys)
+            for (var dir=Path.GetDirectoryName(name); !String.IsNullOrEmpty(dir); dir=Path.GetDirectoryName(dir))
+                dirs.Add(Path.Combine(destination,dir));
+        var ordered = new List<string>(dirs);
+        ordered.Sort((a,b)=>b.Length.CompareTo(a.Length));
+        foreach(var dir in ordered){ RejectLinks(dir); DeleteIfEmpty(dir); }
 
         foreach (string entry in Directory.GetFileSystemEntries(destination))
         {
@@ -141,7 +176,7 @@ public static class Deployment
             if (Directory.GetFileSystemEntries(destination).Length == 0) return null;
             throw Unrelated(destination);
         }
-        if (new FileInfo(marker).Length > 65536) throw Unrelated(destination);
+        if (new FileInfo(marker).Length > 1048576) throw Unrelated(destination);
         string[] lines = File.ReadAllLines(marker, Encoding.UTF8);
         if (lines.Length == 0 || lines[0] != Header) throw Unrelated(destination);
         var owned = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);

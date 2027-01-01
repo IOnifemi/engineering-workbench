@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -65,7 +65,7 @@ class MotorChecks {
             using(var b=new Bitmap(w.Width,w.Height)){
                 w.DrawToBitmap(b,new Rectangle(Point.Empty,w.Size));b.Save("bin/analysis.png");
                 int trace=0;
-                for(int x=130;x<950;x++)for(int y=400;y<610;y++)if(b.GetPixel(x,y).ToArgb()==Color.FromArgb(0,119,110).ToArgb())trace++;
+                for(int x=130;x<950;x++)for(int y=400;y<610;y++)if(b.GetPixel(x,y).ToArgb()==Color.FromArgb(91,222,188).ToArgb())trace++;
                 Verify(trace>100,"motor plot drawn");
             }
             var toggle=w.Controls.OfType<CheckBox>().Single(x=>x.Text=="Show residuals");

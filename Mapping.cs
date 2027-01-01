@@ -105,53 +105,51 @@ public sealed class SignalMap {
     }
 }
 
-public sealed class MappingDialog:Form {
-    ComboBox delimiter,decimalMark;
-    ComboBox[] tags=new ComboBox[6],units=new ComboBox[6];
+public sealed class MappingDialog:StudioForm {
+    StudioDrop delimiter,decimalMark;
+    StudioDrop[] tags=new StudioDrop[6],units=new StudioDrop[6];
     string[] separators={",",";","\t","|"};
     Label status;
-    Button accept;
-    ListView preview;
+    StudioButton accept;
+    StudioList preview;
     byte[] raw;
     string first;
     Criteria rule;
     public SignalMap Mapping;
-    T Add<T>(T control,int x,int y,int w,int h) where T:Control{
-        control.SetBounds(x,y,w,h);Controls.Add(control);return control;
-    }
-    ComboBox SelectFrom(string[] values,int x,int y,int width){
-        var c=Add(new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,DropDownWidth=Math.Max(220,width)},x,y,width,30);
+    StudioDrop SelectFrom(string[] values,int x,int y,int width){
+        var c=new StudioDrop{DropDownWidth=Math.Max(220,width)};c.SetBounds(x,y,width,32);Controls.Add(c);
         c.Items.AddRange(values);if(values.Length>0)c.SelectedIndex=0;
         c.SelectedIndexChanged+=delegate{ResetPreview();};return c;
     }
-    void LabelAt(string text,int x,int y,int width){
-        Add(new Label{Text=text,ForeColor=Studio.Muted,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,UseMnemonic=false},x,y,width,27);
+    Label LabelAt(string text,int x,int y,int width,int height,Font font,Color color){
+        var l=new Label{Text=text,Font=font,ForeColor=color,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,UseMnemonic=false};
+        l.SetBounds(x,y,width,height);Controls.Add(l);return l;
     }
     public MappingDialog(byte[] bytes,string file,Criteria criteria,SignalMap prior){
         raw=bytes;first=SignalMap.Lines(bytes)[0];rule=criteria;
-        Text="Signal mapping  |  Workbench";ClientSize=new Size(974,544);BackColor=Studio.Surface;
-        Font=new Font("Segoe UI",10);ForeColor=Studio.Ink;StartPosition=FormStartPosition.CenterParent;
-        FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=false;
-        Add(new Label{Text="Map recording signals",Font=new Font("Segoe UI",16,FontStyle.Bold)},22,16,460,40);
-        LabelAt(file+"    /    "+rule.Label(),24,58,450);
-        LabelAt("Delimiter",506,12,180);LabelAt("Decimal separator",739,12,210);
-        delimiter=SelectFrom(new[]{"Comma","Semicolon","Tab","Pipe"},506,43,212);
-        decimalMark=SelectFrom(new[]{"Point","Comma"},739,43,209);
-        LabelAt("Signal",24,109,120);LabelAt("Source column",142,109,180);LabelAt("Interpretation",342,109,155);
+        Text="Import recording";ClientSize=new Size(980,540);StartPosition=FormStartPosition.CenterParent;
+        FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=false;ShowInTaskbar=false;
+        LabelAt("Map recording signals",24,16,460,28,Studio.Heading,Studio.Ink);
+        LabelAt(Studio.Join(file,rule.Label()),24,44,480,20,Studio.Small,Studio.Muted);
+        LabelAt("Delimiter",540,14,200,20,Studio.Small,Studio.Muted);LabelAt("Decimal separator",756,14,200,20,Studio.Small,Studio.Muted);
+        delimiter=SelectFrom(new[]{"Comma","Semicolon","Tab","Pipe"},540,38,200);
+        decimalMark=SelectFrom(new[]{"Point","Comma"},756,38,200);
+        LabelAt("Signal",24,88,100,20,Studio.Small,Studio.Muted);LabelAt("Source column",128,88,180,20,Studio.Small,Studio.Muted);LabelAt("Interpretation",324,88,155,20,Studio.Small,Studio.Muted);
         string[] names={"Time","Ready","Start","Target speed","Actual speed","Duty"};
         for(int i=0;i<6;i++){
-            int y=147+43*i;LabelAt(names[i],24,y,115);
-            tags[i]=SelectFrom(new string[0],142,y,188);
-            units[i]=SelectFrom(SignalMap.Options[i],342,y,151);
+            int y=114+44*i;LabelAt(names[i],24,y,100,32,Studio.Body,Studio.Ink);
+            tags[i]=SelectFrom(new string[0],128,y,184);tags[i].AccessibleName=names[i]+" source column";
+            units[i]=SelectFrom(SignalMap.Options[i],324,y,176);units[i].AccessibleName=names[i]+" interpretation";
         }
-        LabelAt("Converted samples   /   First 10 rows",507,109,438);
-        preview=Add(new ListView{View=View.Details,HeaderStyle=ColumnHeaderStyle.Nonclickable,FullRowSelect=true},507,147,441,245);
-        foreach(string h in new[]{"ms","Ready","Start","Set rpm","rpm","Duty %"})preview.Columns.Add(h,70);
-        status=Add(new Label{ForeColor=Studio.Muted,UseMnemonic=false},24,415,923,62);
-        var cancel=Add(new Button{Text="Cancel",DialogResult=DialogResult.Cancel},535,483,110,38);
-        var check=Add(new Button{Text="Preview"},657,483,126,38);
-        accept=Add(new Button{Text="Import run",DialogResult=DialogResult.OK},795,483,153,38);
-        Studio.Style(cancel);Studio.Style(check);Studio.Style(accept,true);CancelButton=cancel;
+        LabelAt("Converted samples, first 10 rows",524,88,430,20,Studio.Small,Studio.Muted);
+        preview=Studio.Field(this,new StudioList{AccessibleName="Converted samples"},524,114,432,324);
+        preview.SmallImageList.ImageSize=new Size(1,28);
+        foreach(string h in new[]{"ms","Ready","Start","Set rpm","rpm","Duty %"})preview.Column(h,70);
+        status=LabelAt("",24,392,476,46,Studio.Small,Studio.Muted);
+        var cancel=new StudioButton{Text="Cancel",DialogResult=DialogResult.Cancel};
+        var check=new StudioButton{Text="Preview"};
+        accept=new StudioButton{Text="Import run",Kind=ButtonKind.Primary,DialogResult=DialogResult.OK};
+        Controls.Add(cancel);Controls.Add(check);Controls.Add(accept);CancelButton=cancel;Footer(cancel,check,accept);
         check.Click+=delegate{Check();};
         foreach(var sep in separators){
             try{SignalMap.Header(first,sep);delimiter.SelectedIndex=Array.IndexOf(separators,sep);break;}
@@ -179,7 +177,7 @@ public sealed class MappingDialog:Form {
                 units[i].SelectedIndex=reuse?prior.Modes[i]:0;
             }
             if(reuse)status.Text="Matched the previous recording's mapping. Verify units and polarity before previewing.";
-        }catch(Exception ex){status.Text=ex.Message;status.ForeColor=Color.Firebrick;}
+        }catch(Exception ex){status.Text=ex.Message;status.ForeColor=Studio.Red;}
     }
     public void Check(){
         ResetPreview();
@@ -189,8 +187,8 @@ public sealed class MappingDialog:Form {
             var r=Run.Evaluate(raw,rule,default(System.Threading.CancellationToken),map);
             foreach(var a in r.Samples.Take(10))preview.Items.Add(new ListViewItem(new[]{a.Time.ToString("G6"),a.Ready?"1":"0",a.Start?"1":"0",a.Target.ToString("G5"),a.Measured.ToString("G5"),a.Duty.ToString("G5")}));
             int gaps=r.Samples.Skip(1).Where((a,i)=>a.Time-r.Samples[i].Time>100.000001).Count();
-            status.Text=String.Format("{0} samples    /    {1} gaps    /    Ready: {2}    /    Speed: {3}",r.Samples.Count,gaps,r.Sequence.Verdict,r.Tracking.Verdict);
+            status.Text=Studio.Join(r.Samples.Count+" samples",gaps+(gaps==1?" gap":" gaps"),"Start permissive "+r.Sequence.Verdict,"Speed tracking "+r.Tracking.Verdict);
             Mapping=map;accept.Enabled=true;
-        }catch(Exception ex){status.Text=ex.Message;status.ForeColor=Color.Firebrick;}
+        }catch(Exception ex){status.Text=ex.Message;status.ForeColor=Studio.Red;}
     }
 }

@@ -48,7 +48,7 @@ class Tests {
             w.StartPosition=FormStartPosition.Manual;w.Location=new Point(-10000,-10000);w.ShowInTaskbar=false;w.Show();Application.DoEvents();var set=typeof(Workbench).GetMethod("SetRun",BindingFlags.Instance|BindingFlags.NonPublic);
             set.Invoke(w,new object[]{a,"Synthetic example - Nominal.csv"});
             using(var b=new Bitmap(w.Width,w.Height)){
-                w.DrawToBitmap(b,new Rectangle(Point.Empty,w.Size));b.Save("bin/window.png");int pixels=0;for(int x=100;x<b.Width-100;x++)for(int y=350;y<565;y++)if(b.GetPixel(x,y).ToArgb()==Color.FromArgb(0,119,110).ToArgb())pixels++;Assert(pixels>100,"measured trace visible");
+                w.DrawToBitmap(b,new Rectangle(Point.Empty,w.Size));b.Save("bin/window.png");int pixels=0;for(int x=100;x<b.Width-100;x++)for(int y=350;y<565;y++)if(b.GetPixel(x,y).ToArgb()==Color.FromArgb(91,222,188).ToArgb())pixels++;Assert(pixels>100,"measured trace visible");
             }
             Assert(w.Text.Contains("Drive"),"native window render");
             var sb=new StringBuilder(csv.TrimEnd());
@@ -59,6 +59,6 @@ class Tests {
             using(var b=new Bitmap(w.Width,w.Height))w.DrawToBitmap(b,new Rectangle(Point.Empty,w.Size));
             Console.WriteLine("100k parse + render: "+watch.ElapsedMilliseconds+" ms, peak process MiB "+Process.GetCurrentProcess().PeakWorkingSet64/1048576);
         }
-        n+=MotorChecks.RunTests(); n+=AcquisitionChecks.RunTests(); n+=ReviewChecks.Test(); n+=RecoveryChecks.RunTests(); n+=WorkspaceChecks.RunTests(); n+=ExecutionChecks.Test(); n+=MappingChecks.RunTests(); Console.WriteLine(n+" checks passed");
+        n+=MotorChecks.RunTests(); n+=AcquisitionChecks.RunTests(); n+=ReviewChecks.Test(); n+=RecoveryChecks.RunTests(); n+=WorkspaceChecks.RunTests(); n+=ExecutionChecks.Test();n+=LoopChecks.Test(); n+=ShellChecks.Test(); n+=PythonChecks.Test(); n+=MappingChecks.RunTests(); Console.WriteLine(n+" checks passed");
     }
 }

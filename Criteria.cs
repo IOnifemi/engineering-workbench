@@ -30,58 +30,58 @@ public sealed class PreviousCriteria {
     public string[] Results;
     public string Author,When,Reason;
 }
-public sealed class CriteriaEditor:Form {
+public sealed class CriteriaEditor:StudioForm {
     TextBox id;
     NumericUpDown band,deadline,dwell,lead;
-    ListBox prior;
-    Button apply;
+    StudioListBox prior;
+    StudioButton apply;
     Label message;
-    ListView preview;
+    StudioList preview;
     ReviewProject p;
     public string Reason;
     public Criteria Proposal;
     public List<Run> Evaluated;
-    T Add<T>(T c,int x,int y,int w,int h)where T:Control{
-        c.SetBounds(x,y,w,h);Controls.Add(c);return c;
-    }
-    void TextAt(string t,int x,int y,int width){
-        Add(new Label{Text=t,TextAlign=ContentAlignment.MiddleLeft},x,y,width,27);
+    Label TextAt(string t,int x,int y,int width,Font font,Color color){
+        var l=new Label{Text=t,Font=font,ForeColor=color,TextAlign=ContentAlignment.MiddleLeft,UseMnemonic=false,AutoEllipsis=true};
+        l.SetBounds(x,y,width,20);Controls.Add(l);return l;
     }
     NumericUpDown Number(string caption,int x,int y,bool percent=false){
-        TextAt(caption,x,y,191);
-        var v=Add(new NumericUpDown{Minimum=0,Maximum=percent?99:60000,DecimalPlaces=percent?2:0,Increment=percent?.25m:100},x,y+30,180,30);
+        TextAt(caption,x,y,196,Studio.Small,Studio.Muted);
+        var v=Studio.Field(this,new StudioNumber{Minimum=0,Maximum=percent?99:60000,DecimalPlaces=percent?2:0,Increment=percent?.25m:100,AccessibleName=caption},x,y+24,196);
         v.ValueChanged+=delegate{InvalidatePreview();};return v;
     }
+    StudioButton Act(string text,ButtonKind kind){var b=new StudioButton{Text=text,Kind=kind};Controls.Add(b);return b;}
     void InvalidatePreview(){
         if(apply==null)return;
         apply.Enabled=false;Evaluated=null;preview.Items.Clear();
         message.Text="Preview all recordings before applying changes.";
     }
     public CriteriaEditor(ReviewProject project){
-        p=project;Text="Acceptance criteria  |  Workbench";BackColor=Studio.Surface;ForeColor=Studio.Ink;
+        p=project;Text="Acceptance criteria";
         StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;
-        MaximizeBox=MinimizeBox=false;Font=new Font("Segoe UI",10);ClientSize=new Size(850,625);
-        Add(new Label{Text="Acceptance criteria",Font=new Font("Segoe UI",16,FontStyle.Bold)},22,16,460,38);
-        TextAt("Active rule     "+p.Rule.Label()+"     /     100 ms samples     /     Inclusive limits",24,56,810);
-        TextAt("Requirement ID",24,93,185);
-        id=Add(new TextBox{MaxLength=32},24,123,180,30);
+        MaximizeBox=MinimizeBox=false;ShowInTaskbar=false;ClientSize=new Size(880,600);
+        TextAt("Acceptance criteria",24,18,460,Studio.Heading,Studio.Ink).Height=24;
+        TextAt(Studio.Join("Active rule "+p.Rule.Label(),"100 ms samples","Inclusive limits"),24,44,830,Studio.Small,Studio.Muted);
+        TextAt("Requirement ID",24,82,196,Studio.Small,Studio.Muted);
+        id=Studio.Field(this,new TextBox{MaxLength=32,AccessibleName="Requirement ID"},24,106,196);
         id.TextChanged+=delegate{InvalidatePreview();};
-        band=Number("Tolerance (±%)",232,93,true);
-        deadline=Number("Entry deadline (ms)",440,93);
-        dwell=Number("Hold time (ms)",648,93);
-        lead=Number("Ready lead time (ms)",24,163);
-        TextAt("Revision history",24,238,190);
-        prior=Add(new ListBox{IntegralHeight=false},24,269,180,178);
-        prior.Items.Add(p.Rule.Label()+"  (active)");
+        band=Number("Tolerance (\u00b1%)",236,82,true);
+        deadline=Number("Entry deadline (ms)",448,82);
+        dwell=Number("Hold time (ms)",660,82);
+        lead=Number("Ready lead time (ms)",24,152);
+        TextAt("Revision history",24,222,196,Studio.Small,Studio.Muted);
+        prior=Studio.Field(this,new StudioListBox{ItemHeight=30,AccessibleName="Revision history"},24,246,196,170);
+        prior.Items.Add(p.Rule.Label()+", active");
         foreach(var h in p.History.AsEnumerable().Reverse())prior.Items.Add(h.Rule.Label());
-        TextAt("Projected results     /     Current → proposed",232,183,580);
-        preview=Add(new ListView{View=View.Details,FullRowSelect=true,HeaderStyle=ColumnHeaderStyle.Nonclickable},232,219,596,228);
-        preview.Columns.Add("Recording",178);preview.Columns.Add("Start permissive",194);preview.Columns.Add("Speed tracking",198);
-        message=Add(new Label{ForeColor=Studio.Muted},24,461,804,42);
-        var cancel=Add(new Button{Text="Cancel",DialogResult=DialogResult.Cancel},428,507,105,36);CancelButton=cancel;
-        var check=Add(new Button{Text="Preview"},545,507,112,36);
-        apply=Add(new Button{Text="Apply revision"},669,507,159,36);
-        Studio.Style(cancel);Studio.Style(check);Studio.Style(apply,true);
+        TextAt("Projected results, current \u2192 proposed",236,152,580,Studio.Small,Studio.Muted);
+        preview=Studio.Field(this,new StudioList{AccessibleName="Projected results"},236,176,620,240);
+        preview.Column("Recording",190);preview.Column("Start permissive",200);preview.Column("Speed tracking",220);
+        message=TextAt("",24,426,832,Studio.Small,Studio.Muted);
+        TextAt("Change reason",24,456,196,Studio.Small,Studio.Muted);
+        var reason=Studio.Field(this,new TextBox{MaxLength=300,AccessibleName="Change reason"},24,480,832);
+        var cancel=Act("Cancel",ButtonKind.Secondary);cancel.DialogResult=DialogResult.Cancel;CancelButton=cancel;
+        var check=Act("Preview",ButtonKind.Secondary);apply=Act("Apply revision",ButtonKind.Primary);
+        Footer(cancel,check,apply);
         prior.SelectedIndexChanged+=delegate{
             int i=prior.SelectedIndex;
             if(i<0)return;
@@ -90,7 +90,7 @@ public sealed class CriteriaEditor:Form {
             InvalidatePreview();
             if(i>0){
                 var h=p.History[p.History.Count-i];
-                message.Text=h.When==null?"Previous limits loaded. Apply to create a new revision.":"Superseded by "+h.Author+"   /   "+h.When+"   /   "+h.Reason;
+                message.Text=h.When==null?"Previous limits loaded. Apply to create a new revision.":Studio.Join("Superseded by "+h.Author,h.When,h.Reason);
             }
         };
         prior.SelectedIndex=0;
@@ -115,9 +115,6 @@ public sealed class CriteriaEditor:Form {
                 message.Text=apply.Enabled?changes+" check verdicts change. Apply "+Proposal.Label()+" to all runs, then save the project.":"No changes to the active criteria.";
             }catch(Exception ex){message.Text=ex.Message;}
         };
-        cancel.Top=check.Top=apply.Top=567;
-        TextAt("Change reason",24,511,165);
-        var reason=Add(new TextBox{MaxLength=300},191,511,637,30);
         apply.Click+=delegate{
             Reason=reason.Text.Trim();
             if(Reason.Length==0){message.Text="Enter the reason for this revision.";reason.Focus();return;}

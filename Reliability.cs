@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
@@ -18,7 +18,7 @@ public partial class ReviewWindow {
         Shown+=delegate{
             try{
                 if(storage.List().Length>0)
-                    resume.Text="Recovery copies available. Select File > Recover project.";
+                    overviewInfo.Text="Recovery copies available. Choose File, then Recover project.";
             }catch(Exception ex){LogFailure("list",ex);}
         };
     }
@@ -41,9 +41,9 @@ public partial class ReviewWindow {
         try{
             storage.Snapshot(sessionId,project.Serialize());
             needsSnapshot=false;
-            status.Text="Unsaved  /  Copy at "+DateTime.Now.ToString("HH:mm:ss");
+            status.Text="Unsaved, copy kept at "+DateTime.Now.ToString("HH:mm:ss");
         }catch(Exception ex){
-            LogFailure("snapshot",ex);status.Text="Recovery failed. Save now.";
+            status.ForeColor=Studio.Red;LogFailure("snapshot",ex);status.Text="Recovery failed. Save now.";
         }
     }
     public void Unexpected(Exception error){
@@ -64,13 +64,11 @@ public partial class ReviewWindow {
     void RecoverProject(){
         if(storage==null)return;
         var files=storage.List();
-        using(var d=new Form{Text="Recover project  |  Workbench",Font=Font,BackColor=Studio.Surface,ForeColor=Navy,
-            ClientSize=new Size(732,418),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,StartPosition=FormStartPosition.CenterParent}){
-            Caption(d,"Project recovery",21,12,650,38,16,Navy,true);
-            Caption(d,"Open a copy for inspection. The original project is unchanged until you explicitly save.",22,55,690,34,10,Slate);
-            var list=Put(d,new ListView{View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,
-                HeaderStyle=ColumnHeaderStyle.Nonclickable},22,100,688,234);
-            list.Columns.Add("Saved locally",193);list.Columns.Add("Project",362);list.Columns.Add("Size",104);
+        using(var d=Sheet("Recover project",720,440)){
+            Caption(d,"Recover project",24,16,650,28,Studio.Heading,Studio.Ink);
+            Caption(d,"Opens a copy for inspection. The original project is unchanged until you save.",24,44,670,20,Studio.Small,Studio.Muted);
+            var list=Studio.Field(d,new StudioList{AccessibleName="Recovery copies"},24,80,672,284);
+            list.Column("Saved locally",190);list.Column("Project",360);list.Column("Size",100);
             foreach(string path in files){
                 try{
                     var f=new FileInfo(path);
@@ -85,26 +83,28 @@ public partial class ReviewWindow {
                     list.Items.Add(new ListViewItem(new[]{f.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss"),name,((f.Length+1023)/1024)+" KiB"}){Tag=path});
                 }catch(Exception ex){LogFailure("inspect",ex);}
             }
-            var open=Cmd(d,"Restore copy",548,357,162,delegate{
+            var open=Cmd(d,"Restore copy",0,0,0,delegate{
                 if(list.SelectedItems.Count==0)return;
                 RestoreCopy((string)list.SelectedItems[0].Tag);d.Close();
             },true);
             open.Enabled=list.Items.Count>0;
             if(open.Enabled)list.Items[0].Selected=true;
-            else Caption(d,"No recovery copies available.",28,349,330,44,10,Slate);
             list.DoubleClick+=delegate{open.PerformClick();};
-            var remove=Cmd(d,"Delete copy",22,357,143,delegate{
+            var remove=Cmd(d,"Delete copy",0,0,0,delegate{
                 if(list.SelectedItems.Count!=1)return;
                 var item=list.SelectedItems[0];
                 string path=(string)item.Tag;
                 if(path.EndsWith("-"+sessionId+".recovery.json",StringComparison.OrdinalIgnoreCase)){
-                    MessageBox.Show(d,"Save the active project to remove its recovery copies.");return;
+                    Studio.Tell(d,"This copy belongs to the active project. Save the project to remove its recovery copies.","Copy in use");return;
                 }
-                if(MessageBox.Show(d,"Permanently delete this recovery copy?","Delete copy",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                if(!Studio.Ask(d,"This recovery copy will be permanently deleted.","Delete recovery copy?","Delete copy",true))return;
                 File.Delete(path);item.Remove();open.Enabled=list.Items.Count>0;
             });
-            remove.Visible=open.Enabled;
-            Cmd(d,"Cancel",410,357,125,d.Close);
+            remove.Kind=ButtonKind.Danger;
+            var cancel=Cmd(d,"Cancel",0,0,0,d.Close);d.CancelButton=cancel;
+            d.Footer(cancel,open);
+            remove.SetBounds(24,d.FooterTop+14,remove.Fit(),32);remove.Visible=open.Enabled;
+            if(!open.Enabled)Caption(d,"No recovery copies available.",24,d.FooterTop+14,330,32,Studio.Body,Studio.Muted);
             d.ShowDialog(this);
         }
     }

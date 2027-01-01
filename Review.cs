@@ -71,7 +71,7 @@ public sealed partial class ReviewProject {
     }
     public string Report(bool brief=false){return Appendix.Render(Title,Items.Select(x=>x.Name).ToArray(),Runs.ToArray(),Note,History,IssueReport(),Branding,brief,OpenCount(),this);}
     public static ReviewProject Example(){
-        var p=new ReviewProject{Title="P-204   /   Pump drive FAT   (synthetic)"};
+        var p=new ReviewProject{Title="P-204 Pump drive FAT (synthetic)"};
         p.Register.Assets.Add(new AssetRow{Id="P-204",Name="Transfer pump",Type="Motor drive",Location="Test bay 2"});
         p.Register.TestAsset="P-204";
         p.Register.Requirements.Add(new RequirementRow{Id="SYS-01",Title="Pump acceptance review",Check="Manual",Revision="A",Asset="P-204"});
@@ -88,131 +88,76 @@ public sealed partial class ReviewProject {
     }
 }
 
-public partial class ReviewWindow:Form {
-    static Color Navy=Color.FromArgb(16,34,56),Teal=Color.FromArgb(0,112,102),Slate=Color.FromArgb(76,96,119),
-        Paper=Color.FromArgb(240,244,248),Blue=Color.FromArgb(66,85,183);
+// Evidence review: two checks against one recording, a synchronised plot and its source rows.
+public partial class ReviewWindow:StudioForm {
     ReviewProject project;
     bool dirty,loading;
     int index;
     bool speed=true;
-    ListBox attempts;
+    StudioListBox attempts;
+    StudioDrop picker;
     Label title,info,details,context;
-    Button sequence,tracking,export,save,append;
+    StudioButton sequence,tracking,export,issueButton,criteria;
     TextBox notes;
-    Panel left,main;
+    StudioPanel main;
+    Panel grip;
     ReviewPlot chart;
+    int lowerHeight,page;
+    StudioButton[] tabs;
+    DataGridView grid;
     T Put<T>(Control parent,T c,int x,int y,int w,int h) where T:Control{
         c.SetBounds(x,y,w,h);parent.Controls.Add(c);return c;
     }
-    Label Caption(Control p,string text,int x,int y,int w,int h,float size,Color color,bool bold=false){
-        return Put(p,new Label{Text=text,ForeColor=color,Font=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular),
-            TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,UseMnemonic=false},x,y,w,h);
+    Label Caption(Control p,string text,int x,int y,int w,int h,Font font,Color color){
+        return Put(p,new Label{Text=text,ForeColor=color,Font=font,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,UseMnemonic=false},x,y,w,h);
     }
-    Button Cmd(Control p,string label,int x,int y,int w,Action action,bool primary=false){
-        var b=Put(p,new Button{Text=label,BackColor=primary?Teal:Color.White,ForeColor=primary?Color.White:Navy,
-            FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,Font=new Font("Segoe UI",10,FontStyle.Bold)},x,y,w,38);
-        b.FlatAppearance.BorderSize=0;
-        b.Click+=delegate{try{action();}catch(Exception ex){LogFailure("review",ex);MessageBox.Show(this,ex.Message,"Evidence review",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};
+    // Runs a user action and reports any failure without losing the current state.
+    void Guard(Action action){
+        try{action();}catch(Exception ex){LogFailure("review",ex);Studio.Tell(ActiveForm??this,ex.Message,"Cannot complete this action");}
+    }
+    StudioButton Cmd(Control p,string label,int x,int y,int w,Action action,bool primary=false){
+        var b=Put(p,new StudioButton{Text=label,Kind=primary?ButtonKind.Primary:ButtonKind.Secondary},x,y,w,32);
+        b.Click+=delegate{Guard(action);};
         return b;
     }
-    Panel header,grip;
-    int lowerHeight;
-    Button issueButton;
-    Button[] tabs;
-    Label status,history,section;
-    DataGridView grid;
-    Button[] tools;
-    int page;
-    static Color Line=Color.FromArgb(215,222,228);
-    static Color Accent=Color.FromArgb(0,93,157);
-    Button Nav(Control parent,string text,Action action){
-        var b=Cmd(parent,text,0,0,180,action);
-        b.BackColor=parent.BackColor;b.Font=new Font("Segoe UI",10);
-        b.TextAlign=ContentAlignment.MiddleLeft;b.Padding=new Padding(9,0,0,0);
-        b.FlatAppearance.MouseOverBackColor=Color.FromArgb(222,233,241);
-        return b;
+    StudioButton Nav(Control parent,string text,Action action,ButtonKind kind=ButtonKind.Nav){
+        var b=Cmd(parent,text,0,0,100,action);b.Kind=kind;return b;
     }
     public ReviewWindow(){
-        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        Text="Evidence review   |   Engineering Workbench";Font=new Font("Segoe UI",10);BackColor=Line;ForeColor=Navy;
-        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(1240,780);MinimumSize=new Size(1090,750);
-        header=Put(this,new Panel{BackColor=Navy},0,0,1240,52);
-        using(var stream=typeof(ReviewWindow).Assembly.GetManifestResourceStream("Mark.png"))
-        using(var mark=new Bitmap(stream)){
-            var symbol=Put(header,new PictureBox{Image=new Bitmap(mark),SizeMode=PictureBoxSizeMode.Zoom},13,5,42,42);
-            symbol.Disposed+=delegate{symbol.Image.Dispose();};
-        }
-        Caption(header,"Workbench",58,0,139,52,14,Color.White,true);
-        var file=Cmd(header,"File   ▾",1135,8,87,ShowFile);file.Anchor=AnchorStyles.Top|AnchorStyles.Right;
-        save=Cmd(header,"Save project",0,8,131,()=>Write(false));
-        export=Cmd(header,"Create report",0,8,172,()=>Write(true),true);
-        foreach(var b in new[]{file,save,export}){
-            b.Height=36;b.ForeColor=Color.White;b.BackColor=b==export?Teal:Color.FromArgb(43,62,83);
-            b.Font=new Font("Segoe UI",10);
-        }
-        status=Caption(header,"",312,0,420,52,9,Color.FromArgb(194,210,226));
-        left=Put(this,new Panel{BackColor=Paper},0,52,245,728);
-        history=Caption(left,"RUN HISTORY",18,19,209,26,9,Slate,true);
-        attempts=Put(left,new ListBox{BackColor=Paper,ForeColor=Navy,BorderStyle=BorderStyle.None,
-            DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=68,IntegralHeight=false,AccessibleName="Run history"},0,57,245,300);
-        attempts.DrawItem+=PaintItem;
-        attempts.SelectedIndexChanged+=delegate{if(attempts.SelectedIndex>=0){index=attempts.SelectedIndex;RefreshReview();}};
-        issueButton=Nav(left,"Issues",ShowIssues);
-        append=Nav(left,"＋   Add retest",()=>Import(false));append.ForeColor=Accent;
-        section=Caption(left,"ENGINEERING TOOLS",18,0,215,24,9,Slate,true);
-        tools=new[]{
-            Nav(left,"Drive viewer",delegate{
-                Navigate(2);if(project!=null)drive.ShowRecording(project.Runs[index],project.Items[index].Name);
-            }),
-            Nav(left,"Encoder analysis",()=>Navigate(3)),
-            Nav(left,"Acquisition",()=>Navigate(4))};
-        for(int i=0;i<3;i++){
-            int k=i;
-            tools[i].Padding=new Padding(38,0,0,0);
-            tools[i].Paint+=delegate(object o,PaintEventArgs e){
-                using(var pen=new Pen(Slate,1.6f)){
-                    var g=e.Graphics;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    if(k==0){g.DrawRectangle(pen,12,11,19,15);g.DrawLines(pen,new[]{new Point(14,20),new Point(18,20),new Point(21,15),new Point(24,22),new Point(28,18)});}
-                    if(k==1){g.DrawEllipse(pen,13,10,17,17);g.DrawEllipse(pen,19,16,5,5);g.DrawLine(pen,21,10,21,14);}
-                    if(k==2)g.DrawLines(pen,new[]{new Point(11,24),new Point(16,24),new Point(16,13),new Point(23,13),new Point(23,24),new Point(29,24),new Point(29,13),new Point(33,13)});
-                }
-            };
-        }
-        left.Paint+=delegate(object o,PaintEventArgs e){e.Graphics.DrawLine(Pens.LightGray,17,section.Top-14,225,section.Top-14);};
-        main=Put(this,new Panel{BackColor=Color.White},246,52,994,728);
-        save.Parent=export.Parent=main;save.Top=export.Top=15;Studio.Style(save);Studio.Style(export,true);
-        status.Parent=left;status.ForeColor=Slate;status.SetBounds(16,4,214,25);
-        history.Top=32;attempts.Top=67;
-        title=Caption(main,"Evidence review",24,11,820,41,17,Navy,true);
-        info=Caption(main,"File   /   Import log",25,51,840,24,10,Slate);
-        tracking=Cmd(main,"Speed tracking",24,87,267,delegate{speed=true;RefreshReview();});
-        sequence=Cmd(main,"Start permissive",291,87,267,delegate{speed=false;RefreshReview();});
-        foreach(var b in new[]{sequence,tracking}){
-            b.Height=40;b.TextAlign=ContentAlignment.MiddleLeft;b.Padding=new Padding(8,0,0,0);
-            b.FlatAppearance.BorderColor=Accent;
-        }
-        var edit=Cmd(main,"Edit criteria",main.Width-181,87,157,delegate{
-            if(project==null)return;
-            using(var d=new CriteriaEditor(project)){
-                if(d.ShowDialog(this)!=DialogResult.OK)return;
-                project.Revise(d.Proposal,d.Reason);dirty=true;State();attempts.Invalidate();RefreshReview();
-                if(drive!=null)drive.ShowRecording(project.Runs[index],project.Items[index].Name);
-            }
-        });
-        edit.Anchor=AnchorStyles.Top|AnchorStyles.Right;Studio.Style(edit);
-        context=Caption(main,"",26,134,850,47,10,Navy);
-        chart=Put(main,new ReviewPlot(),10,182,965,287);
-        details=Caption(main,"",24,526,900,100,10,Navy);
-        notes=Put(main,new TextBox{Multiline=true,MaxLength=2000,ScrollBars=ScrollBars.Vertical,BorderStyle=BorderStyle.FixedSingle,AccessibleName="Project notes"},24,546,886,105);
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);ShowIcon=true;
+        Text="Review   |   Engineering Workbench";
+        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(1240,780);MinimumSize=new Size(1090,720);
+        BuildShell();
+        FormClosing+=delegate(object s,FormClosingEventArgs e){if(capture!=null && !capture.AllowExit()){e.Cancel=true;Navigate(4);return;}if(python!=null && !python.AllowExit()){e.Cancel=true;Navigate(8);return;}e.Cancel=!Discard();};
+        append.Enabled=export.Enabled=save.Enabled=sequence.Enabled=tracking.Enabled=notes.Enabled=false;
+        try{LoadProject(ReviewProject.Example(),1);}catch(Exception e){info.Text=e.Message;}
+        if(Screen.FromControl(this).WorkingArea.Width>=1450)Size=new Size(1440,Math.Min(900,Screen.FromControl(this).WorkingArea.Height-40));
+        Navigate(1);
+    }
+    void BuildReview(){
+        main=Put(this,new StudioPanel(),Inset,TopBar,900,700);
+        Studio.HeaderRule(main);
+        title=Caption(main,"Evidence review",24,14,400,28,Studio.Title,Studio.Ink);
+        picker=Put(main,new StudioDrop{AccessibleName="Recording",Visible=false},24,10,260,32);
+        picker.Describe=o=>{int i=project==null?-1:picker.Items.IndexOf(o);return i<0?"":project.Items[i].Name+"  \u00b7  "+Attempt(i);};
+        picker.SelectedIndexChanged+=delegate{if(picker.SelectedIndex>=0 && picker.SelectedIndex!=attempts.SelectedIndex)attempts.SelectedIndex=picker.SelectedIndex;};
+        info=Caption(main,"Import a log from the File menu",24,43,400,20,Studio.Small,Studio.Muted);
+        issueButton=Cmd(main,"Issue register",0,0,100,()=>ShowIssues(0));
+        criteria=Cmd(main,"Edit criteria",0,0,100,EditCriteria);
+        export=Cmd(main,"Create report",0,0,100,()=>Write(true),true);
+        tracking=Nav(main,"Speed tracking",delegate{speed=true;RefreshReview();},ButtonKind.Tile);
+        sequence=Nav(main,"Start permissive",delegate{speed=false;RefreshReview();},ButtonKind.Tile);
+        context=Caption(main,"",26,148,850,28,Studio.Small,Studio.Muted);
+        chart=Put(main,new ReviewPlot(),24,180,900,260);
+        details=Caption(main,"",24,526,900,100,Studio.Body,Studio.Ink);details.TextAlign=ContentAlignment.TopLeft;
+        notes=Studio.Field(main,new TextBox{Multiline=true,MaxLength=2000,ScrollBars=ScrollBars.Vertical,AccessibleName="Project notes"},24,546,886,105);
         notes.TextChanged+=delegate{if(!loading && project!=null){project.Note=notes.Text;dirty=true;State();}};
         grid=Put(main,new DataGridView{ReadOnly=true,VirtualMode=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,
-            RowHeadersVisible=false,BackgroundColor=Color.White,BorderStyle=BorderStyle.None,SelectionMode=DataGridViewSelectionMode.FullRowSelect,
-            MultiSelect=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,GridColor=Line,EnableHeadersVisualStyles=false,
-            CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal,ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.None},24,510,912,166);
-        grid.ColumnHeadersDefaultCellStyle.BackColor=Paper;grid.ColumnHeadersDefaultCellStyle.ForeColor=Slate;grid.ColumnHeadersHeight=29;
-        grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(218,237,251);grid.DefaultCellStyle.SelectionForeColor=Navy;
-        grid.DefaultCellStyle.Font=new Font("Consolas",10);grid.RowTemplate.Height=25;
-        foreach(string s in new[]{"Row","Time (ms)","Target rpm","Actual rpm","Duty (%)","Ready","Start"}){
+            SelectionMode=DataGridViewSelectionMode.FullRowSelect},24,510,912,166);
+        Studio.Table(grid);grid.BackgroundColor=Studio.Surface;
+        grid.DefaultCellStyle.BackColor=grid.ColumnHeadersDefaultCellStyle.BackColor=grid.ColumnHeadersDefaultCellStyle.SelectionBackColor=Studio.Surface;
+        grid.DefaultCellStyle.Font=Studio.Mono;grid.RowTemplate.Height=26;
+        foreach(string s in new[]{"Row","Time (ms)","Target (rpm)","Actual (rpm)","Duty (%)","Ready","Start"}){
             int col=grid.Columns.Add(s,s);grid.Columns[col].SortMode=DataGridViewColumnSortMode.NotSortable;
         }
         grid.CellValueNeeded+=delegate(object o,DataGridViewCellValueEventArgs e){
@@ -226,106 +171,117 @@ public partial class ReviewWindow:Form {
             int count=chart.Source.Samples.Count;
             if(grid.RowCount!=count)grid.RowCount=count;
             grid.CurrentCell=grid.Rows[i].Cells[0];grid.Invalidate();chart.Inspect(i);
-            tabs[0].Text=chart.Original?"Original data":"Source data";
+            tabs[0].Text=chart.Original?"Original data":"Source data";ArrangeTabs();
         };
-        tabs=new[]{Nav(main,"Source data",()=>Page(0)),Nav(main,"Finding",()=>Page(1)),Nav(main,"Project notes",()=>Page(2))};
+        tabs=new[]{Nav(main,"Source data",()=>Page(0),ButtonKind.Tab),Nav(main,"Finding",()=>Page(1),ButtonKind.Tab),Nav(main,"Project notes",()=>Page(2),ButtonKind.Tab)};
         main.Paint+=delegate(object o,PaintEventArgs e){
-            e.Graphics.DrawLine(Pens.Gainsboro,24,128,main.Width-24,128);
-            var check=speed?tracking:sequence;
-            using(var pen=new Pen(Accent,3))e.Graphics.DrawLine(pen,check.Left,129,check.Right,129);
-            e.Graphics.DrawLine(Pens.Gainsboro,24,tabs[0].Top+38,main.Width-24,tabs[0].Top+38);
-            using(var p=new Pen(Accent,3))e.Graphics.DrawLine(p,tabs[page].Left,tabs[page].Top+39,tabs[page].Right,tabs[page].Top+39);
+            using(var p=new Pen(Studio.Line))e.Graphics.DrawLine(p,24,tabs[0].Bottom-1,main.Width-24,tabs[0].Bottom-1);
         };
-        grip=Put(main,new Panel{Cursor=Cursors.HSplit,BackColor=Paper},0,0,100,10);
-        grip.Paint+=delegate(object o,PaintEventArgs e){
-            using(var p=new Pen(Slate,2))e.Graphics.DrawLine(p,grip.Width/2-19,5,grip.Width/2+19,5);
-        };
+        grip=Put(main,new StudioPanel{Cursor=Cursors.HSplit},0,0,100,12);
+        grip.Paint+=delegate(object o,PaintEventArgs e){Studio.Box(e.Graphics,new Rectangle(grip.Width/2-18,4,36,4),2,Studio.Border,Color.Empty);};
         grip.MouseMove+=delegate(object o,MouseEventArgs e){
             if(e.Button!=MouseButtons.Left)return;
             lowerHeight=main.Height-main.PointToClient(Cursor.Position).Y-5;
             Arrange();
         };
         grip.DoubleClick+=delegate{lowerHeight=0;Arrange();};
-        Resize+=delegate{Arrange();};Arrange();Page(0);
-        FormClosing+=delegate(object s,FormClosingEventArgs e){if(capture!=null && !capture.AllowExit()){e.Cancel=true;Navigate(4);return;}e.Cancel=!Discard();};
-        append.Enabled=export.Enabled=save.Enabled=sequence.Enabled=tracking.Enabled=notes.Enabled=false;
-        try{LoadProject(ReviewProject.Example(),1);}catch(Exception e){info.Text=e.Message;}
-        BuildShell();Navigate(1);
+        Page(0);
+    }
+    void EditCriteria(){
+        if(project==null)return;
+        using(var d=new CriteriaEditor(project)){
+            if(d.ShowDialog(this)!=DialogResult.OK)return;
+            project.Revise(d.Proposal,d.Reason);dirty=true;State();attempts.Invalidate();RefreshReview();
+            if(drive!=null && !drive.External)drive.ShowRecording(project.Runs[index],project.Items[index].Name);
+        }
     }
     void State(){
         ScheduleRecovery();
-        if(project!=null)issueButton.Text="Issue register     ("+project.OpenCount()+" open)";
-        status.Text=dirty?"Unsaved changes":project!=null && project.Legacy?"Legacy file - resave":"Pending human review";
+        if(project!=null){issueButton.Detail=project.OpenCount()+" open";Arrange();}
+        status.ForeColor=dirty?Studio.Gold:Studio.Muted;
+        status.Text=dirty?"Unsaved changes":project!=null && project.Legacy?"Legacy file, save to update":"Pending human review";
     }
     void Page(int i){
         page=i;grid.Visible=i==0;details.Visible=i==1;notes.Visible=i==2;
-        for(int j=0;j<3;j++)tabs[j].ForeColor=i==j?Accent:Slate;
+        for(int j=0;j<3;j++)tabs[j].Selected=i==j;
         main.Invalidate();if(i==2)notes.Focus();
     }
     void SaveActive(){
         Write(false);
         if(route==5)RefreshProjects();
-        if(route==6)testContext.Text=project.Title+(dirty?"   ·   Unsaved changes":"");
+        if(route==6)DeskContext();
         if(route==0)Navigate(0);
     }
     void ShowFile(){
-        var menu=new ContextMenuStrip{Font=Font};
-        Action<string,Action> item=(name,action)=>menu.Items.Add(name,null,delegate{
-            try{action();}catch(Exception e){LogFailure("project",e);MessageBox.Show(this,e.Message,"Project");}
-        });
-        item("Import log       Ctrl+N",()=>Import(true));item("Open project         Ctrl+O",OpenProject);
-        item("Save project          Ctrl+S",()=>{SaveActive();});item("Create report   Ctrl+E",()=>{Navigate(1);export.PerformClick();});
-        item("Recover project...",RecoverProject);
-        item("Restore saved backup...",delegate{
-            using(var f=new OpenFileDialog{Filter="Project backup|*.bak"})
-                if(f.ShowDialog(this)==DialogResult.OK)RestoreCopy(f.FileName);
-        });
+        var menu=new ContextMenuStrip{Font=Studio.Body,Renderer=new ToolStripProfessionalRenderer(new MenuColors()){RoundedEdges=false},ShowImageMargin=false,ForeColor=Studio.Ink,BackColor=Studio.Card};
+        Action<string,string,Action> item=(name,keys,action)=>{
+            var entry=new ToolStripMenuItem(name){ShortcutKeyDisplayString=keys,ForeColor=Studio.Ink,Padding=new Padding(0,4,0,4)};
+            entry.Click+=delegate{Guard(action);};menu.Items.Add(entry);
+        };
+        item("Import log\u2026","Ctrl+N",()=>Import(true));item("Open project\u2026","Ctrl+O",OpenProject);
+        item("Save project\u2026","Ctrl+S",SaveActive);item("Create report\u2026","Ctrl+E",CreateReport);
         menu.Items.Add(new ToolStripSeparator());
-        item("Load example",delegate{if(Discard()){LoadProject(ReviewProject.Example(),1);Navigate(1);}});
-        item("About Workbench",delegate{MessageBox.Show(this,"Engineering Workbench  "+Application.ProductVersion+"\r\nLocal evaluation build\r\nProject format EWP-4","About Workbench");});
-        item("Exit",Close);
+        item("Recover project\u2026","",RecoverProject);item("Restore saved backup\u2026","",RestoreBackup);item("Load example","",LoadDemo);
+        menu.Items.Add(new ToolStripSeparator());
+        item("About Workbench","",About);item("Exit","Alt+F4",Close);
         menu.Closed+=delegate{BeginInvoke(new Action(menu.Dispose));};
-        menu.Show(header,header.Width-270,45);
+        menu.Show(fileButton,new Point(fileButton.Width-menu.GetPreferredSize(Size.Empty).Width,fileButton.Height+4));
     }
+    void CreateReport(){Navigate(1);export.PerformClick();}
+    void LoadDemo(){if(Discard()){LoadProject(ReviewProject.Example(),1);Navigate(route==0?0:1);}}
+    void RestoreBackup(){
+        using(var f=new OpenFileDialog{Filter="Project backup|*.bak"})
+            if(f.ShowDialog(this)==DialogResult.OK)RestoreCopy(f.FileName);
+    }
+    void About(){Studio.Tell(this,"Version "+Application.ProductVersion+"\r\nLocal evaluation build\r\nProject format EWP-4","Engineering Workbench");}
     protected override bool ProcessCmdKey(ref Message m,Keys k){
-        try{
-            if((k & Keys.Modifiers)==Keys.Control && (int)(k & Keys.KeyCode)>=(int)Keys.D1 && (int)(k & Keys.KeyCode)<=(int)Keys.D7)Navigate((int)(k & Keys.KeyCode)-(int)Keys.D1);
-            else if(k==(Keys.Control|Keys.S)){SaveActive();}
-            else if(k==(Keys.Control|Keys.O))OpenProject();
-            else if(k==(Keys.Control|Keys.N))Import(true);
-            else if(k==(Keys.Control|Keys.E)){Navigate(1);export.PerformClick();}
-            else if(route==1 && k==(Keys.Control|Keys.Tab))Page((page+1)%3);
-            else if(k==(Keys.Alt|Keys.F))ShowFile();
-            else return base.ProcessCmdKey(ref m,k);
-        }catch(Exception ex){LogFailure("project",ex);MessageBox.Show(this,ex.Message,"Project");}
-        return true;
+        int digit=(int)(k & Keys.KeyCode)-(int)Keys.D1;
+        Action go=null;
+        if((k & Keys.Modifiers)==Keys.Control && digit>=0 && digit<Pages.Length)go=()=>Navigate(digit);
+        else if(k==(Keys.Control|Keys.K))go=QuickSwitch;
+        else if(k==(Keys.Control|Keys.B))go=ToggleSidebar;
+        else if(k==(Keys.Control|Keys.S))go=SaveActive;
+        else if(k==(Keys.Control|Keys.O))go=OpenProject;
+        else if(k==(Keys.Control|Keys.N))go=()=>Import(true);
+        else if(k==(Keys.Control|Keys.E))go=CreateReport;
+        else if(route==1 && k==(Keys.Control|Keys.Tab))go=()=>Page((page+1)%3);
+        else if(k==(Keys.Alt|Keys.F))go=ShowFile;
+        if(go==null)return base.ProcessCmdKey(ref m,k);
+        Guard(go);return true;
+    }
+    void ArrangeTabs(){
+        int x=24;
+        foreach(var t in tabs){t.SetBounds(x,t.Top,t.Fit(),34);x+=t.Width;}
     }
     void Arrange(){
-        int w=ClientSize.Width,h=ClientSize.Height;
-        header.Width=w;export.Left=w-436;save.Left=w-578;status.Width=214;
-        left.Height=h-52;main.SetBounds(246,52,w-246,h-52);w=main.Width;h=main.Height;
-        section.Top=h-173;
-        for(int i=0;i<3;i++)tools[i].SetBounds(6,h-143+i*42,228,38);
-        attempts.Height=Math.Max(68,Math.Min(12,Math.Max(3,attempts.Items.Count))*68);
-        attempts.Height=Math.Min(attempts.Height,(h-341)/68*68);
-        append.SetBounds(5,attempts.Bottom+6,227,38);
-        issueButton.SetBounds(5,append.Bottom,227,38);
-        title.Width=w-367;info.Width=context.Width=w-48;
-        int bottom=h-(lowerHeight==0?Math.Min(258,Math.Max(185,h/3)):Math.Max(160,Math.Min(h-376,lowerHeight)));
-        grip.SetBounds(24,bottom-10,w-48,10);
-        chart.SetBounds(8,182,w-16,bottom-192);
-        for(int i=0;i<3;i++)tabs[i].SetBounds(24+i*140,bottom,140,37);
-        foreach(Control c in new Control[]{grid,details,notes})c.SetBounds(24,bottom+49,w-48,h-bottom-60);
-        main.Invalidate();left.Invalidate();
+        if(grip==null)return;
+        int w=main.Width,h=main.Height;
+        int edge=Studio.Actions(w-24,20,issueButton,criteria,export);
+        picker.Visible=narrow;title.Visible=!narrow;picker.Width=Math.Min(300,edge-40);
+        title.Width=info.Width=edge-32;
+        int half=(w-48-12)/2;
+        tracking.SetBounds(24,88,half,54);sequence.SetBounds(24+half+12,88,w-48-half-12,54);
+        context.Width=w-52;
+        int bottom=h-(lowerHeight==0?Math.Min(290,Math.Max(190,h/3)):Math.Max(170,Math.Min(h-368,lowerHeight)));
+        grip.SetBounds(24,bottom-12,w-48,12);
+        chart.SetBounds(24,180,w-48,bottom-194);
+        foreach(var t in tabs)t.Top=bottom;
+        ArrangeTabs();
+        grid.SetBounds(24,bottom+36,w-48,h-bottom-44);
+        details.SetBounds(26,bottom+48,w-52,h-bottom-56);
+        Studio.PlaceField(notes,24,bottom+46,w-48,h-bottom-62);
+        main.Invalidate();
     }
-    bool Discard(){return !dirty || MessageBox.Show(this,"Discard unsaved changes?","Evidence review",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;}
+    bool Discard(){return !dirty || Studio.Ask(this,"Unsaved changes to "+(project==null?"this project":Studio.Tidy(project.Title))+" will be lost.","Discard unsaved changes?","Discard changes",true);}
     public void LoadProject(ReviewProject p,int selected){
         if(project!=p)ClearSession();
         grid.RowCount=0;project=p;loading=true;notes.Text=p.Note;loading=false;dirty=false;
-        title.Text=p.Title;append.Enabled=export.Enabled=save.Enabled=sequence.Enabled=tracking.Enabled=notes.Enabled=true;
-        attempts.Items.Clear();foreach(var entry in p.Items)attempts.Items.Add(entry.Name);
+        append.Enabled=export.Enabled=save.Enabled=sequence.Enabled=tracking.Enabled=notes.Enabled=true;
+        attempts.Items.Clear();picker.Items.Clear();
+        for(int i=0;i<p.Items.Count;i++){attempts.Items.Add(p.Items[i].Name);picker.Items.Add(new object());}
         if(drive!=null)drive.ShowRecording(p.Runs[selected],p.Items[selected].Name);
-        history.Text="RUN HISTORY     /     "+p.Items.Count; Arrange();attempts.SelectedIndex=selected;State();
+        history.Text="Recordings   "+p.Items.Count;attempts.SelectedIndex=selected;State();ShowPath();
+        if(route==0)UpdateOverview();
     }
     void Import(bool first){
         if(first && !Discard())return;
@@ -361,7 +317,7 @@ public partial class ReviewWindow:Form {
                 }
                 if(choice==DialogResult.Yes)return;
                 brief=dialog.Brief;reduced=dialog.Reduced;
-                if(!brief && MessageBox.Show(this,"Full reports may include operator names, filenames, notes, test observations, changes and issue details. Export this information?","Confirm disclosure",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                if(!brief && !Studio.Ask(this,"Full reports may include operator names, filenames, notes, test observations, changes and issue details.","Export this information?","Export full report"))return;
             }
         }
         using(var d=new SaveFileDialog{Filter=report?"Printable HTML|*.html":"Workbench project|*.ewp",FileName=report?(brief?"Review-summary.html":"Verification-report.html"):"Review.ewp"}){
@@ -371,30 +327,23 @@ public partial class ReviewWindow:Form {
             var content=report?(reduced?project.ReducedReport():project.Report(brief)):project.Serialize();
             if(!report){
                 RecoveryStore.Save(path,content);libraryFolder=Path.GetDirectoryName(path);
-                project.Legacy=false;dirty=false;State();ClearSession();return;
+                project.Legacy=false;dirty=false;State();status.Text="Saved "+Path.GetFileName(path);ClearSession();return;
             }
             string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try{
                 File.WriteAllText(tmp,content);
                 if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);
-                if(!report)dirty=false;State();if(!dirty)status.Text=(report?"Exported   /   ":"Saved   /   ")+Path.GetFileName(path);
+                State();if(!dirty)status.Text="Exported "+Path.GetFileName(path);
             }finally{if(File.Exists(tmp))File.Delete(tmp);}
         }
     }
-    static Color Tone(string result){return result=="PASS"?Teal:result=="FAIL"?Color.Firebrick:Color.DarkGoldenrod;}
-    void PaintItem(object sender,DrawItemEventArgs e){
-        if(e.Index<0 || project==null)return;
-        var box=e.Bounds;bool selected=e.Index==attempts.SelectedIndex;
-        using(var fill=new SolidBrush(selected?Color.FromArgb(218,234,247):Paper))e.Graphics.FillRectangle(fill,box);
-        if(selected)using(var marker=new SolidBrush(Accent))e.Graphics.FillRectangle(marker,box.Left,box.Top,4,box.Height);
-        var run=project.Runs[e.Index];
-        string v=new[]{run.Sequence.Verdict,run.Tracking.Verdict}.OrderBy(x=>x=="FAIL"?0:x=="PASS"?2:1).First();
-        TextRenderer.DrawText(e.Graphics,project.Items[e.Index].Name,Font,new Rectangle(17,box.Top+8,box.Width-24,23),Navy,TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
-        using(var small=new Font("Segoe UI",9)){
-            TextRenderer.DrawText(e.Graphics,e.Index==0?"Original":"Retest "+e.Index,small,new Point(17,box.Top+35),Slate);
-            TextRenderer.DrawText(e.Graphics,v,small,new Rectangle(92,box.Top+35,box.Width-106,21),Tone(v),TextFormatFlags.Right);
-        }
-        if((e.State&DrawItemState.Focus)!=0 && attempts.Focused)e.DrawFocusRectangle();
+    static string Worst(Run run){return new[]{run.Sequence.Verdict,run.Tracking.Verdict}.OrderBy(x=>x=="FAIL"?0:x=="PASS"?2:1).First();}
+    void PaintItem(Graphics g,Rectangle box,int i,bool selected){
+        if(project==null || i>=project.Runs.Count)return;
+        Studio.Dot(g,10,box.Height/2-4,8,Studio.Tone(Worst(project.Runs[i])));
+        string attempt=Attempt(i);int w=Studio.Width(attempt,Studio.Small);
+        Studio.Text(g,attempt,Studio.Small,new Rectangle(box.Width-w-10,0,w+2,box.Height),Studio.Faint);
+        Studio.Text(g,project.Items[i].Name,Studio.Body,new Rectangle(28,0,box.Width-w-46,box.Height),selected?Studio.Ink:Studio.Muted);
     }
     static string AtDeadline(Run r){
         double t=r.Samples.First(a=>a.Start).Time+r.Rule.Deadline;
@@ -404,31 +353,33 @@ public partial class ReviewWindow:Form {
     void RefreshReview(){
         if(project==null)return;
         Run r=project.Runs[index],original=project.Runs[0];
-        info.Text=r.Rule.Label()+"      •      "+project.Items[index].Name+"      •      "+r.Samples.Count+" samples      •      100 ms interval";
-        sequence.Text="Start permissive      ·      "+r.Sequence.Verdict;
-        tracking.Text="Speed tracking      ·      "+r.Tracking.Verdict;
-        sequence.ForeColor=Tone(r.Sequence.Verdict);tracking.ForeColor=Tone(r.Tracking.Verdict);
-        sequence.FlatAppearance.BorderColor=tracking.FlatAppearance.BorderColor=Blue;
-            sequence.FlatAppearance.BorderSize=tracking.FlatAppearance.BorderSize=0;
-        tracking.BackColor=speed?Color.FromArgb(231,241,249):Color.White;
-        sequence.BackColor=speed?Color.White:Color.FromArgb(231,241,249);
+        title.Text=project.Items[index].Name;
+        if(picker.Items.Count>index)picker.SelectedIndex=index;
+        info.Text=Studio.Join(Attempt(index),r.Rule.Label(),r.Samples.Count+" samples","100 ms interval");
+        sequence.Badge=r.Sequence.Verdict;sequence.Detail=r.Rule.Sequence();
+        tracking.Badge=r.Tracking.Verdict;tracking.Detail=r.Rule.Tracking();
+        tracking.Selected=speed;sequence.Selected=!speed;
         main.Invalidate();
         var c=speed?r.Tracking:r.Sequence;var sample=r.Samples[c.Index];
-        context.Text=(speed?r.Rule.Tracking():r.Rule.Sequence())+"     /     "+(index==0?"Original":("Original "+(speed?original.Tracking:original.Sequence).Verdict+"   →   Retest "+index+" "+c.Verdict));
+        var facts=new List<string>();
+        if(index!=0)facts.Add("Original "+(speed?original.Tracking:original.Sequence).Verdict+" \u2192 "+Attempt(index)+" "+c.Verdict);
         if(speed){
             double target=r.Samples.First(a=>a.Start).Target;
-            context.Text+="\r\nAt deadline:  "+AtDeadline(r)+"   /   Target "+target.ToString("G6")+" rpm";
-            if(index!=0)context.Text+=target==original.Samples.First(a=>a.Start).Target
-                ?"   /   Original "+AtDeadline(original):"   /   Different target: compare with caution";
+            facts.Add("At deadline "+AtDeadline(r)+" against target "+target.ToString("G6")+" rpm");
+            if(index!=0)facts.Add(target==original.Samples.First(a=>a.Start).Target?"Original "+AtDeadline(original):"Different target, compare with caution");
         }
-        details.Text=String.Format("Source row {0}   /   {1:g} ms   /   {2:g} rpm   /   Ready {3}   /   Start {4}     •     SHA-256  {5}…\r\n{6}",sample.Row,sample.Time,sample.Measured,sample.Ready?1:0,sample.Start?1:0,r.Hash.Substring(0,14),c.Reason);
-        tabs[0].Text="Source data";chart.ShowRun(r,original,speed,c.Index);
+        if(facts.Count==0)facts.Add(c.Reason);
+        context.Text=Studio.Join(facts.ToArray());
+        details.Text=c.Reason+Environment.NewLine+Environment.NewLine+
+            String.Format("Source row {0}  \u00b7  {1:g} ms  \u00b7  {2:g} rpm  \u00b7  Ready {3}  \u00b7  Start {4}",sample.Row,sample.Time,sample.Measured,sample.Ready?1:0,sample.Start?1:0)+
+            Environment.NewLine+"SHA-256  "+r.Hash;
+        tabs[0].Text="Source data";ArrangeTabs();chart.ShowRun(r,original,speed,c.Index);
         grid.RowCount=r.Samples.Count;
         grid.CurrentCell=grid.Rows[c.Index].Cells[0];
         grid.FirstDisplayedScrollingRowIndex=Math.Max(0,c.Index-2);
         grid.Invalidate();chart.Inspect(c.Index);
-        details.Text+=Environment.NewLine+Environment.NewLine+"SHA-256   "+r.Hash;
         if(page==2)Page(0);
+        ShareRecordings();
     }
 }
 
@@ -439,7 +390,7 @@ public sealed class ReviewPlot:Control {
     public Run Source {get{return Original?baseline:current;}}
     int at;
     bool speed;
-    public ReviewPlot(){Cursor=Cursors.Cross;DoubleBuffered=true;BackColor=Color.White;}
+    public ReviewPlot(){Cursor=Cursors.Cross;DoubleBuffered=true;ResizeRedraw=true;BackColor=Studio.Card;}
     public void ShowRun(Run r,Run first,bool tracking,int index){
         alternate=false;current=r;baseline=first;speed=tracking;at=index;Invalidate();
     }
@@ -480,10 +431,10 @@ public sealed class ReviewPlot:Control {
         at=a;Picked(a);Invalidate();
     }
     public void Inspect(int row){if(Source!=null && row>=0 && row<Source.Samples.Count){at=row;Invalidate();}}
-    protected override void OnResize(EventArgs e){base.OnResize(e);Invalidate();}
     protected override void OnPaint(PaintEventArgs e){
-        if(current==null)return;
-        var g=e.Graphics;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var g=e.Graphics;
+        g.Clear(Parent.BackColor);Studio.Box(g,ClientRectangle,8,Studio.Card,Studio.Line);
+        if(current==null){Studio.Empty(g,ClientRectangle,"No recording loaded","Import a log to evaluate it against the criteria.");return;}
         double start=current.Samples.First(s=>s.Start).Time;
         double target=current.Samples.First(s=>s.Start).Target;
         double reference=baseline.Samples.First(s=>s.Start).Time;
@@ -499,32 +450,44 @@ public sealed class ReviewPlot:Control {
                 }
             }
         }
+        int top=52,bottom=Height-46;
         Func<double,float> x=t=>78+(float)((t-min)/(max-min))*(Width-119);
         Func<double,float> y=v=>52+(float)((high-v)/(high-low))*(Height-98);
-        using(var active=new Pen(Color.FromArgb(0,119,110),3))
-        using(var other=new Pen(Color.FromArgb(192,93,38),2))
-        using(var guide=new Pen(Color.FromArgb(66,85,183),1))
-        using(var grid=new Pen(Color.FromArgb(223,230,238)))
-        using(var band=new SolidBrush(Color.FromArgb(220,244,239))){
+        bool pair=!speed || current!=baseline;
+        Studio.Key(g,new Rectangle(12,9,150,26),Studio.Green,false,speed?"Selected rpm":"Ready",!alternate && pair);
+        if(pair)Studio.Key(g,new Rectangle(180,9,140,26),Studio.Orange,true,speed?"Original rpm":"Start",alternate);
+        var cursor=Source.Samples[at];
+        Studio.Text(g,String.Format("Row {0}  \u00b7  {1:g6} ms from start  \u00b7  {2:g5} rpm",cursor.Row,focus,cursor.Measured),Studio.Small,new Rectangle(340,9,Width-381,26),Studio.Ink,TextFormatFlags.Right);
+        using(var active=new Pen(Studio.Green,2.4f))
+        using(var other=new Pen(Studio.Orange,1.8f))
+        using(var guide=new Pen(Studio.Accent,1))
+        using(var gridPen=new Pen(Studio.Line))
+        using(var band=new SolidBrush(Studio.BandBg)){
             other.DashStyle=guide.DashStyle=System.Drawing.Drawing2D.DashStyle.Dash;
-            g.FillRectangle(alternate?Brushes.Linen:Brushes.AliceBlue,alternate?181:10,5,164,34);
-            g.DrawLine(active,20,23,48,23);g.DrawString(speed?"Selected rpm":"Ready",Font,Brushes.DarkSlateGray,54,12);
-            if(!speed || current!=baseline){
-                g.DrawLine(other,191,23,222,23);g.DrawString(speed?"Original rpm":"Start",Font,Brushes.DarkSlateGray,230,12);
+            if(speed){
+                float upper=y(target*(1+(double)current.Rule.Band/100)),lower=y(target*(1-(double)current.Rule.Band/100));
+                g.FillRectangle(band,x(0),upper,x(max)-x(0),lower-upper);
+                string note="Target \u00b1"+current.Rule.Band+"%";
+                Studio.Text(g,note,Studio.Small,(int)x(0)+8,(int)lower+4,Studio.Muted);
             }
-            var cursor=Source.Samples[at];g.DrawString(String.Format("Row {0}    {1:g6} ms from start    {2:g5} rpm",cursor.Row,focus,cursor.Measured),Font,Brushes.DarkSlateGray,353,12);
-            if(Width>830 && speed){g.FillRectangle(band,Width-180,15,26,13);g.DrawString("Target ±"+current.Rule.Band+"%",Font,Brushes.SlateGray,Width-145,12);}
-            if(speed)g.FillRectangle(band,x(0),y(target*(1+(double)current.Rule.Band/100)),x(max)-x(0),y(target*(1-(double)current.Rule.Band/100))-y(target*(1+(double)current.Rule.Band/100)));
-            for(int i=0;i<=4;i++){
-                double v=low+i*(high-low)/4;
-                if(!speed){if(i>3)break;v=i;}
-                g.DrawLine(grid,x(min),y(v),x(max),y(v));g.DrawString(speed?v.ToString("G4"):(i>=2?"Ready ":"Start ")+(i%2),Font,Brushes.SlateGray,9,y(v)-10);
+            foreach(double v in speed?Studio.Ticks(low,high,Math.Max(2,(Height-98)/36)):new[]{0.0,1,2,3}){
+                int i=(int)v;
+                g.DrawLine(gridPen,x(min),y(v),x(max),y(v));
+                Studio.Text(g,speed?v.ToString("G5"):(i>=2?"Ready ":"Start ")+(i%2),Studio.Small,new Rectangle(8,(int)y(v)-9,60,18),Studio.Muted,TextFormatFlags.Right);
             }
-            for(int tick=0;tick<=5;tick++){
-                double i=min==-100 && max==1000 ? tick*200 : min+(max-min)*tick/5;
-                g.DrawLine(grid,x(i),52,x(i),Height-46);g.DrawString(i.ToString("G4"),Font,Brushes.SlateGray,x(i)-12,Height-36);
+            foreach(double i in Studio.Ticks(min,max,5)){
+                g.DrawLine(gridPen,x(i),bottom,x(i),bottom+4);
+                if(speed && current.Rule.Deadline!=i && Math.Abs(x(i)-x(current.Rule.Deadline))<34)continue;
+                Studio.Text(g,i.ToString("G4"),Studio.Small,new Rectangle((int)x(i)-35,bottom+8,70,18),Studio.Muted,TextFormatFlags.HorizontalCenter);
             }
-            if(speed){g.DrawLine(guide,x(current.Rule.Deadline),48,x(current.Rule.Deadline),Height-46);if(x(current.Rule.Deadline)<Width-135)g.DrawString("Deadline",Font,Brushes.DarkSlateBlue,x(current.Rule.Deadline)+6,45);if(min==-100 && max==1000 && current.Rule.Deadline%200!=0)g.DrawString(current.Rule.Deadline.ToString(),Font,Brushes.DarkSlateBlue,x(current.Rule.Deadline)-12,Height-36);}
+            Studio.Text(g,"ms",Studio.Small,new Rectangle(Width-34,bottom+22,24,18),Studio.Faint);
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            if(speed){
+                float d=x(current.Rule.Deadline);
+                g.DrawLine(guide,d,top-4,d,bottom);
+                if(d<Width-135)Studio.Text(g,"Deadline",Studio.Small,(int)d+7,bottom-22,Studio.Accent);
+                Studio.Text(g,current.Rule.Deadline.ToString(),Studio.Small,new Rectangle((int)d-35,bottom+8,70,18),Studio.Accent,TextFormatFlags.HorizontalCenter);
+            }
             Action<Run,double,Pen,Func<Sample,double>> trace=(run,edge,pen,value)=>{
                 for(int i=1;i<run.Samples.Count;i++){
                     var a=run.Samples[i-1];var b=run.Samples[i];
@@ -534,8 +497,8 @@ public sealed class ReviewPlot:Control {
                     if(u-t>100.000001){
                         if(run==current && pen==active){
                             float l=x(Math.Max(min,t)),r=x(Math.Min(max,u));
-                            using(var gap=new SolidBrush(Color.FromArgb(175,255,220,215)))g.FillRectangle(gap,l,52,r-l,Height-98);
-                            g.DrawString("Gap",Font,Brushes.Maroon,l+3,54);
+                            using(var gap=new SolidBrush(Studio.FailBg))g.FillRectangle(gap,l,52,r-l,Height-98);
+                            Studio.Text(g,"Gap",Studio.Small,(int)l+6,56,Studio.Red);
                         }
                         continue;
                     }
@@ -549,7 +512,11 @@ public sealed class ReviewPlot:Control {
             trace(current,start,active,s=>speed?s.Measured:(s.Ready?3:2));
             var point=Source.Samples[at];
             float px=x(focus),py=y(speed?point.Measured:alternate?(point.Start?1:0):(point.Ready?3:2));
-            if(focus<=max){g.DrawLine(Pens.SlateGray,px,52,px,Height-46);g.FillEllipse(Brushes.White,px-6,py-6,12,12);g.DrawEllipse(alternate?other:active,px-5,py-5,10,10);}
+            if(focus<=max){
+                using(var line=new Pen(Studio.Muted))g.DrawLine(line,px,top,px,bottom);
+                using(var halo=new SolidBrush(Studio.Card))g.FillEllipse(halo,px-6,py-6,12,12);
+                using(var mark=new SolidBrush(alternate?Studio.Orange:Studio.Green))g.FillEllipse(mark,px-4,py-4,8,8);
+            }
         }
     }
 }

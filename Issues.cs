@@ -61,37 +61,51 @@ public sealed partial class ReviewProject {
     }
 }
 public partial class ReviewWindow {
-    void ShowIssues(){
+    void ShowIssues(int focus){
         if(project==null)return;
         var p=project;
         int origin=chart.Original?0:index;
-        using(var d=new Form{Text="Issue register  |  Workbench",StartPosition=FormStartPosition.CenterParent,
-            BackColor=Studio.Surface,ForeColor=Navy,Font=Font,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ClientSize=new Size(922,574)}){
-            Caption(d,"Issue register",22,12,420,44,17,Navy,true);
-            Caption(d,p.Rule.Label()+"    /    "+p.Items[origin].Name+"    /    "+(speed?"Speed tracking":"Start permissive"),24,56,870,32,10,Slate);
-            var list=Put(d,new ListBox{IntegralHeight=false},24,102,290,391);
-            var log=Put(d,new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,BackColor=Color.White},334,102,564,158);
-            Caption(d,"Owner",334,273,180,26,10,Slate);
-            Caption(d,"Status",514,273,160,26,10,Slate);
-            Caption(d,"Passing retest",674,273,205,26,10,Slate);
-            var owner=Put(d,new TextBox{MaxLength=80},334,303,166,30);
-            var state=Put(d,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},514,303,146,30);
+        string subject=Studio.Join(p.Items[origin].Name,speed?"Speed tracking":"Start permissive",p.Rule.Label());
+        using(var d=Sheet("Issue register",920,600)){
+            Caption(d,"Issue register",24,16,420,28,Studio.Heading,Studio.Ink);
+            Caption(d,"New issues are raised against "+subject,24,44,872,20,Studio.Small,Studio.Muted);
+            var list=Studio.Field(d,new StudioListBox{ItemHeight=46,BackColor=Studio.Card,AccessibleName="Issues"},24,80,284,444);
+            list.BackColor=Studio.Card;
+            var latest=new List<IssueEvent>();
+            list.Row=(g,r,i,on)=>{
+                if(i==0){
+                    Studio.Text(g,"\uE710",Studio.IconsSmall,new Rectangle(10,0,14,r.Height),Studio.Accent);
+                    Studio.Text(g,"New issue",Studio.Body,new Rectangle(28,0,r.Width-30,r.Height),Studio.Ink);return;
+                }
+                var e=latest[i-1];string status=p.Status(e);
+                Studio.Dot(g,10,10,8,status=="Closed"?Studio.Green:status=="Review required"?Studio.Gold:Studio.Accent);
+                Studio.Text(g,"ISS-"+e.Id.ToString("000")+"  "+(e.Speed?"Speed tracking":"Start permissive"),Studio.Body,new Rectangle(28,5,r.Width-34,18),Studio.Ink);
+                Studio.Text(g,Studio.Join(status,e.Owner),Studio.Small,new Rectangle(28,23,r.Width-34,18),Studio.Muted);
+            };
+            Caption(d,"History",328,76,300,20,Studio.Small,Studio.Muted);
+            var log=Studio.Field(d,new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,AccessibleName="Issue history"},328,100,568,170);
+            Caption(d,"Owner",328,284,180,20,Studio.Small,Studio.Muted);
+            Caption(d,"Status",510,284,160,20,Studio.Small,Studio.Muted);
+            Caption(d,"Passing retest",672,284,205,20,Studio.Small,Studio.Muted);
+            var owner=Studio.Field(d,new TextBox{MaxLength=80,AccessibleName="Owner"},328,308,170);
+            var state=Put(d,new StudioDrop{AccessibleName="Status"},510,308,150,32);
             state.Items.AddRange(new[]{"Open","In progress","Closed"});
-            var test=Put(d,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},674,303,224,30);
+            var test=Put(d,new StudioDrop{AccessibleName="Passing retest"},672,308,224,32);
             var candidates=new List<int>();
             state.SelectedIndexChanged+=delegate{test.Enabled=state.SelectedIndex==2;};
-            Caption(d,"Finding or corrective action",334,344,520,28,10,Slate);
-            var text=Put(d,new TextBox{Multiline=true,MaxLength=500,ScrollBars=ScrollBars.Vertical},334,377,564,116);
-            var done=Cmd(d,"Done",608,512,110,d.Close);
+            Caption(d,"Finding or corrective action",328,354,520,20,Studio.Small,Studio.Muted);
+            var text=Studio.Field(d,new TextBox{Multiline=true,MaxLength=500,ScrollBars=ScrollBars.Vertical,AccessibleName="Finding or corrective action"},328,378,568,146);
+            var done=Cmd(d,"Done",0,0,0,d.Close);
             d.CancelButton=done;
-            var jump=Cmd(d,"Locate source",24,512,168,delegate{
+            var jump=Cmd(d,"Locate source",0,0,0,delegate{
                 var item=p.Latest().Single(x=>x.Id==list.SelectedIndex);
-                speed=item.Speed;attempts.SelectedIndex=item.RunIndex;RefreshReview();Page(1);d.Close();
+                d.Close();Review(item.RunIndex,item.Speed);Page(1);
             });
             Action<int> reload=id=>{
-                list.Items.Clear();list.Items.Add("+   New issue");
-                foreach(var e in p.Latest())list.Items.Add("ISS-"+e.Id.ToString("000")+"    "+p.Status(e)+"    "+e.Owner);
-                list.SelectedIndex=id;
+                latest=p.Latest().ToList();
+                list.Items.Clear();list.Items.Add("New issue");
+                foreach(var e in latest)list.Items.Add("ISS-"+e.Id.ToString("000")+", "+p.Status(e)+", "+e.Owner);
+                list.SelectedIndex=Math.Min(id,latest.Count);
             };
             list.SelectedIndexChanged+=delegate{
                 if(list.SelectedIndex<0)return;
@@ -99,21 +113,23 @@ public partial class ReviewWindow {
                 jump.Enabled=state.Enabled=item!=null;
                 owner.Text=item==null?"":item.Owner;text.Clear();
                 log.Text=item==null?"New issue for "+p.Items[origin].Name+"\r\n"+(speed?p.Runs[origin].Tracking:p.Runs[origin].Sequence).Reason:
-                    string.Join("\r\n\r\n",p.Issues.Where(x=>x.Id==item.Id).Reverse().Select(p.Describe));
+                    string.Join("\r\n\r\n",p.Issues.Where(x=>x.Id==item.Id).Reverse().Select(x=>string.Join("\r\n",p.Describe(x).Replace("\r\n","\n").Split('\n').Select(Studio.Tidy))));
                 state.SelectedItem=item==null?"Open":item.Revision==p.Rule.Revision?item.State:"In progress";
                 candidates.Clear();test.Items.Clear();
                 if(item!=null)for(int i=item.RunIndex+1;i<p.Runs.Count;i++){
                     if((item.Speed?p.Runs[i].Tracking:p.Runs[i].Sequence).Verdict!="PASS")continue;
-                    candidates.Add(i);test.Items.Add("Retest "+i+" / "+p.Items[i].Name);
+                    candidates.Add(i);test.Items.Add("Retest "+i+", "+p.Items[i].Name);
                 }
                 test.Enabled=state.SelectedIndex==2;
             };
-            Cmd(d,"Record update",730,512,168,delegate{
+            var record=Cmd(d,"Record update",0,0,0,delegate{
                 int id=list.SelectedIndex;
                 p.Record(id,origin,speed,owner.Text,text.Text,state.Text,state.SelectedIndex==2 && test.SelectedIndex>=0?candidates[test.SelectedIndex]:-1);
-                dirty=true;State();reload(p.Issues.Last().Id);
+                dirty=true;State();reload(p.Issues.Last().Id);if(route==0)UpdateOverview();
             },true);
-            reload(0);d.ShowDialog(this);
+            d.Footer(done,record);
+            jump.SetBounds(24,d.FooterTop+14,jump.Fit(),32);
+            reload(focus);d.ShowDialog(this);
         }
     }
 }

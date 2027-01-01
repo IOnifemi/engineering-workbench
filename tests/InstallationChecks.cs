@@ -28,7 +28,13 @@ class InstallationChecks {
         foreach(var f in Directory.GetFiles("examples","*.csv"))File.Copy(f,Path.Combine(source,"examples",Path.GetFileName(f)));
         File.WriteAllText(Path.Combine(source,"examples","Customer.csv"),"private");
         File.WriteAllText(Path.Combine(source,"private.ewp"),"private");
+        bool runtime=Directory.Exists(@"runtime\python");
+        if(runtime)foreach(string line in File.ReadAllLines(@"python\runtime.sha256")){
+            var name=line.Split('|')[1];var target=Path.Combine(source,name);
+            Directory.CreateDirectory(Path.GetDirectoryName(target));File.Copy(Path.Combine("bin",name),target);
+        }
         Deployment.Install(source,dest);
+        if(runtime)Verify(EqualFiles(Path.Combine(dest,@"python\python.exe"),@"bin\python\python.exe"),"installed Python");
         Verify(EqualFiles(app,"bin/Workbench.exe"),"installed application bytes");
         Verify(Directory.GetFiles("examples","*.csv").All(f=>EqualFiles(f,Path.Combine(dest,f))),"bundled examples");
         Verify(!File.Exists(Path.Combine(dest,"private.ewp")) && !File.Exists(Path.Combine(dest,"examples","Customer.csv")),"unlisted files excluded");
@@ -49,6 +55,7 @@ class InstallationChecks {
         Refused(()=>Deployment.Install(source,dest),"incomplete release refused");
         Verify(EqualFiles(app,"bin/Workbench.exe"),"previous executable preserved");
         Deployment.Remove(dest);
+        if(runtime)Verify(!Directory.Exists(Path.Combine(dest,"python")),"runtime removed");
         Verify(!File.Exists(app) && !File.Exists(sample) && File.ReadAllText(user)=="unique project","remove preserves project");
         Verify(File.ReadAllText(personal)=="modified","removal preserves edited example");
         string foreign=Path.Combine(temp,"Other");

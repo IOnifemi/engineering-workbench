@@ -47,59 +47,60 @@ public sealed class ReportProfile {
     }
 }
 
-public sealed class ReportDialog:Form {
+public sealed class ReportDialog:StudioForm {
     ReportProfile draft;
     readonly TextBox[] fields=new TextBox[9];
     readonly PictureBox logo;
     readonly Label preview,customer,reference,strip;
-    readonly ComboBox type;
+    readonly StudioDrop type;
     public bool Brief {get{return type.SelectedIndex!=0;}}
     public bool Reduced {get{return type.SelectedIndex==2;}}
     public ReportProfile Profile {get{return draft;}}
     T Put<T>(T c,int x,int y,int w,int h)where T:Control{
         c.SetBounds(x,y,w,h);Controls.Add(c);return c;
     }
-    Label Caption(string text,int x,int y,int w,int h,float size=10,bool bold=false){
-        return Put(new Label{Text=text,UseMnemonic=false,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,
-            Font=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular)},x,y,w,h);
+    Label Caption(string text,int x,int y,int w,int h,Font font,Color color){
+        return Put(new Label{Text=text,UseMnemonic=false,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,Font=font,ForeColor=color},x,y,w,h);
     }
-    Button Command(string text,int x,int y,int width,Action action,bool primary=false){
-        var b=Put(new Button{Text=text},x,y,width,36);Studio.Style(b,primary);
-        b.Click+=delegate{try{action();}catch(Exception ex){MessageBox.Show(this,ex.Message,"Report setup");}};
+    StudioButton Command(string text,int x,int y,int width,Action action,bool primary=false){
+        var b=Put(new StudioButton{Text=text,Kind=primary?ButtonKind.Primary:ButtonKind.Secondary},x,y,width,32);
+        b.Click+=delegate{try{action();}catch(Exception ex){Studio.Tell(this,ex.Message,"Check the report details");}};
         return b;
     }
     public ReportDialog(ReportProfile original){
-        Text="Report setup  |  Workbench";Font=new Font("Segoe UI",10);BackColor=Studio.Surface;ForeColor=Studio.Ink;
-        StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;
-        MaximizeBox=MinimizeBox=false;ClientSize=new Size(900,586);
-        Caption("Customer report",24,14,350,42,17,true);
-        Command("Load profile",564,18,145,()=>ProfileFile(false));
-        Command("Save profile",723,18,151,()=>ProfileFile(true));
+        Text="Create report";StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;
+        MaximizeBox=MinimizeBox=false;ShowInTaskbar=false;ClientSize=new Size(900,578);
+        Caption("Create report",24,16,350,28,Studio.Heading,Studio.Ink);
+        Caption("Header details are saved with the project.",24,44,420,20,Studio.Small,Studio.Muted);
+        var load=Command("Load profile",0,0,0,()=>ProfileFile(false));
+        var store=Command("Save profile",0,0,0,()=>ProfileFile(true));
+        Studio.Actions(876,22,load,store);
         string[] labels={"Report title","Customer","Prepared by","Organisation","Document ID","Issue","Date","Classification","Accent colour"};
         for(int i=0;i<labels.Length;i++){
-            int y=79+46*i;
-            Caption(labels[i],24,y,130,29);
-            fields[i]=Put(new TextBox{MaxLength=120,AccessibleName=labels[i]},159,y, i==8?138:277,28);
+            int y=88+44*i;
+            Caption(labels[i],24,y,120,32,Studio.Body,Studio.Muted);
+            fields[i]=Studio.Field(this,new TextBox{MaxLength=120,AccessibleName=labels[i]},148,y,i==8?196:292);
             fields[i].TextChanged+=delegate{UpdateHeader();};
         }
-        Command("Choose",307,442,129,delegate{
+        Command("Choose",352,440,88,delegate{
             using(var d=new ColorDialog{FullOpen=true})if(d.ShowDialog(this)==DialogResult.OK)
                 fields[8].Text=String.Format("#{0:X2}{1:X2}{2:X2}",d.Color.R,d.Color.G,d.Color.B);
         });
-        Caption("Document type",473,76,390,26);
-        type=Put(new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},473,108,401,32);
-        type.Items.AddRange(new[]{"Full report with evidence and history","Review summary with open issue count","Reduced disclosure - no customer or file names"});type.SelectedIndex=1;
-        var heading=Caption("Header preview",473,154,380,28);
+        Caption("Document type",472,84,390,20,Studio.Small,Studio.Muted);
+        type=Put(new StudioDrop{AccessibleName="Document type"},472,108,404,32);
+        type.Items.AddRange(new[]{"Full report with evidence and history","Review summary with open issue count","Reduced disclosure, no customer or file names"});type.SelectedIndex=1;
+        var heading=Caption("Header preview",472,158,400,20,Studio.Small,Studio.Muted);
         type.SelectedIndexChanged+=delegate{
-            heading.Text=Reduced?"Branding omitted. Rule ID and verdicts retained.":"Header preview";
+            heading.Text=Reduced?"Branding omitted. Rule ID and verdicts are kept.":"Header preview";
             foreach(Control control in new Control[]{strip,logo,preview,customer,reference})control.Visible=!Reduced;
         };
-        strip=Caption("",473,192,401,6);
-        logo=Put(new PictureBox{SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.White},473,198,401,68);
-        preview=Caption("",473,266,401,54,13,true);
-        customer=Caption("",473,320,401,35);reference=Caption("",473,355,401,34,9);
-        foreach(var l in new[]{preview,customer,reference}){l.BackColor=Color.White;l.Padding=new Padding(12,0,12,0);}
-        Command("Choose PNG",473,401,172,delegate{
+        var ink=Color.FromArgb(24,32,44);
+        strip=Caption("",472,184,404,6,Studio.Small,ink);
+        logo=Put(new PictureBox{SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.White},472,190,404,68);
+        preview=Caption("",472,258,404,46,Studio.Heading,ink);
+        customer=Caption("",472,304,404,30,Studio.Body,ink);reference=Caption("",472,334,404,40,Studio.Small,Color.FromArgb(84,94,110));
+        foreach(var l in new[]{preview,customer,reference}){l.BackColor=Color.White;l.Padding=new Padding(16,0,16,0);}
+        var pick=Command("Choose logo",472,390,0,delegate{
             using(var d=new OpenFileDialog{Filter="PNG logo|*.png"}){
                 if(d.ShowDialog(this)!=DialogResult.OK)return;
                 if(new FileInfo(d.FileName).Length>1048576)throw new InvalidDataException("Maximum logo size is 1 MiB.");
@@ -107,12 +108,12 @@ public sealed class ReportDialog:Form {
                 temp.Validate();draft.Logo=temp.Logo;RefreshLogo();
             }
         });
-        Command("Remove logo",658,401,151,delegate{draft.Logo="";RefreshLogo();});
-        Caption("Profiles contain header details and logo only.",473,445,401,34,9);
-        Caption("Print the exported HTML to PDF using your local viewer.",24,520,432,40,9);
-        CancelButton=Command("Cancel",478,521,106,()=>Close());
-        Command("Apply",596,521,110,()=>Finish(DialogResult.Yes));
-        Command("Export HTML",718,521,156,()=>Finish(DialogResult.OK),true);
+        pick.Width=pick.Fit();
+        var drop=Command("Remove logo",480+pick.Width,390,0,delegate{draft.Logo="";RefreshLogo();});drop.Width=drop.Fit();
+        Caption("PNG up to 1 MiB. Profiles hold header details and logo only.",472,430,404,20,Studio.Small,Studio.Muted);
+        var cancel=Command("Cancel",0,0,0,()=>Close());CancelButton=cancel;
+        Footer(cancel,Command("Save details",0,0,0,()=>Finish(DialogResult.Yes)),Command("Export HTML",0,0,0,()=>Finish(DialogResult.OK),true));
+        Caption("Print the exported HTML to PDF with your local viewer.",24,FooterTop+14,420,32,Studio.Small,Studio.Muted);
         Fill(ReportProfile.Load(original.Serialize()));
     }
     void Finish(DialogResult result){Read();DialogResult=result;}
@@ -132,8 +133,8 @@ public sealed class ReportDialog:Form {
     }
     void UpdateHeader(){
         preview.Text=fields[0].Text;customer.Text=fields[1].Text;
-        reference.Text=fields[4].Text+"     /     Issue "+fields[5].Text+"     /     "+fields[6].Text;
-        strip.BackColor=Regex.IsMatch(fields[8].Text,@"\A#[0-9A-Fa-f]{6}\z")?ColorTranslator.FromHtml(fields[8].Text):Color.Firebrick;
+        reference.Text=Studio.Join(fields[4].Text,fields[5].Text==""?"":"Issue "+fields[5].Text,fields[6].Text);
+        strip.BackColor=Regex.IsMatch(fields[8].Text,@"\A#[0-9A-Fa-f]{6}\z")?ColorTranslator.FromHtml(fields[8].Text):Studio.Red;
     }
     void ProfileFile(bool save){
         using(FileDialog d=save?(FileDialog)new SaveFileDialog():new OpenFileDialog()){

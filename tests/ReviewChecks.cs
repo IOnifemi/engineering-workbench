@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Drawing;
@@ -176,7 +176,7 @@ class ReviewChecks{
                 Verify(seen,"issue register navigation");
             }
             buttons.First(b=>b.Text.Contains("Start permissive")).PerformClick();
-            Verify(buttons.First(b=>b.Text.Contains("Start permissive")).BackColor!=Color.White,"navigate start evidence");
+            Verify(((StudioButton)buttons.First(b=>b.Text.Contains("Start permissive"))).Selected && !((StudioButton)buttons.First(b=>b.Text.Contains("Speed tracking"))).Selected,"navigate start evidence");
             buttons.First(b=>b.Text=="Finding").PerformClick();
             Verify(!grid.Visible && controls.OfType<Label>().Any(l=>l.Visible && l.Text.Contains("SHA-256")),"finding tab");
             buttons.First(b=>b.Text=="Project notes").PerformClick();

@@ -4,7 +4,7 @@ Open Workbench.exe from the extracted portable package or bin\Workbench.exe from
 
 ## Acceptance review prototype
 
-The app opens on Home with a synthetic pump-drive project ready to explore. Choose Continue review to see the run history. Use Ctrl+1 through Ctrl+7 for Home, Review, Drive viewer, Encoder analysis, Acquisition, Projects and Tests. The top tabs retain each tool's state during the session. Acquisition continues while you switch tabs. Check the recording indicator and stop and save your capture separately. Project files contain review data and project registers.
+The app opens on Home with a synthetic pump-drive project ready to explore. Choose Continue review to see the run history. Use Ctrl+1 through Ctrl+9 for Home, Review, Drive viewer, Encoder analysis, Acquisition, Projects, Tests, Control and Python. Ctrl+K opens search. Ctrl+B toggles the sidebar. Choose an item in Next actions to open its source. Acquisition continues while you switch tabs. Check the recording indicator and stop and save your capture separately. Project files contain review data, registers and test records. Save scripts and captured data separately.
 
 Drag the divider above Source data to resize the lower panel, or double-click it to restore the default. In Drive viewer, scroll over the plot to zoom and double-click to fit the whole recording.
  Select Original, Retest 1 or Retest 2 to review failed, passing and inconclusive speed checks. Choose Start permissive to inspect digital signals. The plot uses time relative to start. The evidence row uses file time.
@@ -141,3 +141,25 @@ Home shows checks for all recordings. Needs attention filters the list to failur
 5. Full reports include execution evidence and operator names. Brief and reduced reports omit execution history. Manual observations do not change the automated traceability matrix.
 
 Projects support 100 procedure revisions, 32 steps per revision and 200 executions within the file size limit. EWP-4 saves retain manual observations and rebuild automated evidence using the recorded criteria revision. Older files open with empty test libraries. Keep original copies for older app versions.
+
+## Speed monitoring and controller trials (0.6.0-preview)
+
+**Monitor a recording.** In Acquisition, replay examples/Encoder-Validate.csv. In Control, select Monitor and use 12000 counts per output revolution for this example. For an actual encoder, enter its calibrated effective count including quadrature and gearing. Confirm the serial interface and frame format in the acquisition instructions before connection. Workbench sends no control commands.
+
+Speed uses adjacent encoder counts and device timestamps. The plot shows the last 500 intervals. A high event starts when absolute speed reaches the threshold, and clears below threshold minus deadband. Changing settings reprocesses the current recording from its start. This display is intended for diagnostics only. The 10 Hz refresh, serial buffering and host scheduling cannot guarantee real-time protection. Check acquisition status before interpreting the last sample.
+
+**Compare controllers.** Select the synthetic example in Encoder analysis and choose Analyze. In Control, choose Use encoder fit. Alternatively analyze two independent, uniformly sampled recordings. The tuner accepts positive gain models whose held-out prediction beats holding the initial validation speed constant. This check cannot establish model validity outside the measured range.
+
+The model starts from rest. A constant speed target is applied at time zero and an opposing load, expressed as equivalent duty percentage points, enters halfway through. The first-order response uses the fitted gain, lag, sample period and discrete input delay. Manual output tests fixed duty on this model. PID uses derivative on measurement and conditional integration with bounded integral state. Output is limited to zero through the selected positive duty ceiling. A negative predicted speed can occur under an opposing load. No friction or reversal constraints are modeled.
+
+Pin current to compare two controllers on the same scenario. Suggest PI pins the existing controller and searches 18 candidate gain pairs using integrated absolute tracking error with peak and final-error penalties. Compare response, saturation, residual error and load recovery. Suggestions do not establish stability or authorize deployment. CSV export records the active trial and parameters. Tuning settings are session-local and separate from project evidence.
+
+Design references include [tracking and disturbance rejection](https://www.mathworks.com/help/control/getstart/tune-pid-controller-to-balance-tracking-and-disturbance-rejection.html), [anti-windup methods](https://www.mathworks.com/help/simulink/slref/anti-windup-control-using-a-pid-controller.html) and [alarm configuration](https://www.docs.inductiveautomation.com/docs/2027/platform/alarming/configuring-alarms).
+
+## Local Python analysis
+
+Open Python (Ctrl+9). Select a recording in the sidebar and press F5 to run the example. The active recording is available as run and the collection as runs. Use run.time, run.target and run.measured for arrays. Save scripts as .py files. Stop interrupts a calculation. A forced restart clears session variables. Interactive input() is unsupported.
+
+Only execute code you trust. The bundled interpreter runs with your Windows permissions and can access files, devices and the network. Scripts are not sandboxed.
+
+For a source build with Python, run GetPython.ps1 once from the source folder before build.cmd. The script retrieves the pinned Windows x64 runtime and NumPy. Normal use requires no download. Packaging requires the runtime, and checks all files against python/runtime.sha256. See THIRD-PARTY.md for notices.
