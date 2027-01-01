@@ -70,14 +70,20 @@ public sealed class SpeedLoop {
             "{0:R},{1:R},{2:R},{3:R},{4:R},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R},{11},{12}",i*Dt,Target,t.Speed[i],t.Output[i],i>=t.Speed.Length/2?Load:0,P,I,D,Limit,Gain,Tau,Delay,Manual?"manual":"pid"));
     }
 }
+// Limit alarm with hysteresis. Each direction trips separately, so a reversal closes one event and opens the next.
 public sealed class SpeedWatch {
-    public bool High;
-    public int Trips;
+    public bool High,Tripped,Cleared;
+    public int Trips,Direction,ClearedDirection;
     public double Update(Recording.Frame first,Recording.Frame last,double counts,double threshold,double band){
         if(!(counts>0 && last.Ms>first.Ms && band>=0 && band<threshold))throw new ArgumentException("Check calibration, alarm and deadband.");
         double rpm=(last.Count-first.Count)*60000.0/counts/(last.Ms-first.Ms);
-        if(!High && Math.Abs(rpm)>=threshold){High=true;Trips++;}
-        else if(High && Math.Abs(rpm)<threshold-band)High=false;
+        Check(rpm,threshold,band);
         return rpm;
+    }
+    public void Check(double value,double threshold,double band){
+        Cleared=High && value*Direction<threshold-band;
+        if(Cleared){High=false;ClearedDirection=Direction;}
+        Tripped=!High && Math.Abs(value)>=threshold;
+        if(Tripped){High=true;Trips++;Direction=value<0?-1:1;}
     }
 }

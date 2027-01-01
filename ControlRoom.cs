@@ -1,31 +1,28 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using System.Collections.Generic;
 
-// Offline speed-loop tuning and a read-only monitor of the acquisition stream.
+// Offline speed-loop tuning. The read-only monitor of the acquisition stream is in MonitorDesk.cs.
 public partial class ReviewWindow {
     StudioPanel room,roomRail,tune,watch;
     Label roomTitle,roomSource,roomNote,modelLabel;
     StatStrip roomStats;
     StudioButton modelTab,monitorTab,exportTrial;
-    NumericUpDown kp,ki,kd,sp,limit,load,duty,cpr,high,band;
+    NumericUpDown kp,ki,kd,sp,limit,load,duty;
     StudioCheck manual;
     LoopGraph graph;
     SpeedLoop loop=new SpeedLoop(),reference;
     string modelName="Reference motor";
     Timer monitorClock;
-    Recording observed;
-    int processed;
-    SpeedWatch alarm=new SpeedWatch();
     bool monitoring,loadingLoop;
     NumericUpDown Number(Control area,string text,int y,decimal value,decimal max,int places=0,decimal min=0){
         Caption(area,text,24,y,96,32,Studio.Body,Studio.Muted);
         var f=Studio.Field(area,new StudioNumber{Minimum=min,Maximum=max,DecimalPlaces=places,Increment=places>0?.001m:1,Value=value,
             Font=Studio.Mono,TextAlign=HorizontalAlignment.Right,AccessibleName=text},124,y,116);
-        f.ValueChanged+=delegate{if(loadingLoop)return;if(area==watch){observed=null;MonitorData();}else RenderLoop();};
+        f.ValueChanged+=delegate{if(loadingLoop)return;if(area==watch)LimitsEdited();else RenderLoop();};
         return f;
     }
     void BuildRoom(){
@@ -56,19 +53,11 @@ public partial class ReviewWindow {
         duty=Number(tune,"Duty %",374,40,100);
         Cmd(tune,"Suggest PI",24,422,104,delegate{reference=loop.Copy();loop=loop.Suggest();SyncLoop();},true);
         Cmd(tune,"Pin current",136,422,104,delegate{reference=loop.Copy();RenderLoop();});
-        Caption(watch,"Source",24,2,216,20,Studio.Small,Studio.Muted);
-        Cmd(watch,"Open acquisition",24,26,216,()=>Navigate(4),true);
-        Caption(watch,"Scaling and alarm",24,74,216,20,Studio.Small,Studio.Muted);
-        cpr=Number(watch,"Counts / rev",98,12000,100000000,0,1);
-        high=Number(watch,"High rpm",134,1600,1000000,0,1);
-        band=Number(watch,"Deadband",170,50,1000000);
-        var help=Caption(watch,"Use effective encoder counts per output revolution. The alarm applies to absolute shaft speed.\n\nRead-only display. No commands or trips are sent to the device.",24,214,216,130,Studio.Small,Studio.Muted);
-        help.TextAlign=ContentAlignment.TopLeft;
         roomStats=Put(room,new StatStrip(),0,92,500,62);
         graph=Put(room,new LoopGraph(),0,168,500,300);
         roomNote=Caption(room,"",0,0,500,20,Studio.Small,Studio.Muted);
-        monitorClock=new Timer{Interval=100};monitorClock.Tick+=delegate{MonitorData();};
-        room.VisibleChanged+=delegate{monitorClock.Enabled=room.Visible && monitoring;};
+        BuildMonitor();
+        room.VisibleChanged+=delegate{PaceMonitor();};
         room.Disposed+=delegate{monitorClock.Dispose();};
         room.Resize+=delegate{ArrangeRoom();};
         RoomMode(false);
@@ -76,18 +65,22 @@ public partial class ReviewWindow {
     void ArrangeRoom(){
         if(roomNote==null)return;
         int x=Studio.RailWidth+Studio.Gutter,w=room.Width-x-24,h=room.Height;
-        int left=Studio.Actions(room.Width-24,20,exportTrial);
+        int left=Studio.Actions(room.Width-24,20,monitoring?exportEvidence:exportTrial);
+        if(monitoring){left-=150;axis.SetBounds(left,20,142,32);}
         roomTitle.Width=roomSource.Width=left-32;
         roomRail.Height=h-Studio.HeaderHeight;tune.Height=watch.Height=roomRail.Height-62;
         roomStats.SetBounds(x,92,w,62);
         graph.SetBounds(x,168,w,h-168-58);
         roomNote.SetBounds(x+2,h-50,w,36);
+        ArrangeMonitor(x,w,h);
     }
     void RoomMode(bool live){
         monitoring=live;tune.Visible=!live;watch.Visible=live;exportTrial.Visible=!live;
         modelTab.Selected=!live;monitorTab.Selected=live;
-        monitorClock.Enabled=live && room.Visible;
-        if(live){observed=null;MonitorData();}else RenderLoop();
+        roomStats.Visible=graph.Visible=roomNote.Visible=!live;
+        foreach(var c in new Control[]{banner,monitorStats,trend,journalArea,exportEvidence,axis})c.Visible=live;
+        PaceMonitor();ArrangeRoom();
+        if(live){follow=-1;MonitorData();}else RenderLoop();
     }
     void ImportFit(){
         var s=encoder==null?null:encoder.CurrentStudy;
@@ -117,7 +110,7 @@ public partial class ReviewWindow {
             compare==null?new[]{r.Error.ToString("F1")+" rpm\u00b7s",r.Peak.ToString("F0")+" rpm",r.FinalError.ToString("F1")+" rpm",r.Limited.ToString("P1")}:
                 new[]{r.Error.ToString("F1"),compare.Error.ToString("F1"),r.Peak.ToString("F0")+" rpm",r.FinalError.ToString("F1")+" rpm",r.Limited.ToString("P1")},
             better?Studio.Green:Color.Empty);
-        graph.ShowData(r.Speed,r.Output,loop.Dt,loop.Target,compare==null?null:compare.Speed,false);
+        graph.ShowData(r.Speed,r.Output,loop.Dt,loop.Target,compare==null?null:compare.Speed);
         bool over=loop.Target>loop.Gain*(loop.Limit-loop.Load);
         roomNote.ForeColor=over?Studio.Gold:Studio.Muted;
         roomNote.Text=(over?"Target exceeds the estimated loaded capacity. ":compare==null?"Pin a controller to compare it under the same conditions. ":better?"Lower tracking error than the pinned controller. ":"Equal or higher tracking error than the pinned controller. ")+"Model only. Verify gains before deployment.";
@@ -129,60 +122,33 @@ public partial class ReviewWindow {
             using(var w=new StreamWriter(f))loop.Export(w);
         }
     }
-    void MonitorData(){
-        roomTitle.Text="Shaft speed monitor";
-        var rec=capture==null?null:capture.Session;
-        roomSource.Text=rec==null || capture.SourceName==null?"Read only  \u00b7  No recording selected":Studio.Join("Read only",capture.SourceName,capture.RecordingActive?"Acquiring":"Stopped");
-        roomNote.ForeColor=Studio.Muted;
-        roomNote.Text="Display updates at 10 Hz. Counts and alarm settings are local to this view.";
-        if(rec==null || rec.Size<2 || band.Value>=high.Value){
-            roomStats.Message(band.Value>=high.Value?"Deadband must be below the alarm threshold.":"Waiting for data. Replay a CSV or connect a verified serial source in Acquisition.");
-            graph.Clear();return;
-        }
-        if(observed!=rec){observed=rec;processed=0;alarm=new SpeedWatch();rpm.Clear();outputs.Clear();}
-        var rows=rec.From(processed);
-        if(rows.Length<2)return;
-        double dt=rows[1].Ms-rows[0].Ms;
-        for(int i=1;i<rows.Length;i++){
-            rpm.Enqueue(alarm.Update(rows[i-1],rows[i],(double)cpr.Value,(double)high.Value,(double)band.Value));
-            outputs.Enqueue(rows[i-1].Duty);
-            if(rpm.Count>500){rpm.Dequeue();outputs.Dequeue();}
-        }
-        processed+=rows.Length-1;
-        roomStats.Set(new[]{"Alarm","Speed","Duty","High events","Sequence"},
-            new[]{alarm.High?"HIGH":"Normal",rpm.Last().ToString("F1")+" rpm",outputs.Last().ToString("F1")+"%",alarm.Trips.ToString(),rows.Last().Seq.ToString()},
-            alarm.High?Studio.Red:Studio.Green);
-        graph.ShowData(rpm.ToArray(),outputs.ToArray(),dt/1000,(double)high.Value,null,true);
-    }
-    readonly Queue<double> rpm=new Queue<double>(),outputs=new Queue<double>();
 }
 sealed class LoopGraph:Control {
     double[] speed,duty,baseline;
     double dt,level;
-    bool live;
     int cursor=-1;
     public LoopGraph(){DoubleBuffered=true;ResizeRedraw=true;BackColor=Studio.Card;}
     public void Clear(){speed=null;Invalidate();}
-    public void ShowData(double[] y,double[] u,double step,double target,double[] other,bool monitor){
-        speed=y;duty=u;dt=step;level=target;baseline=other;live=monitor;Invalidate();
+    public void ShowData(double[] y,double[] u,double step,double target,double[] other){
+        speed=y;duty=u;dt=step;level=target;baseline=other;Invalidate();
     }
     protected override void OnMouseMove(MouseEventArgs e){cursor=e.X;Invalidate();}
     protected override void OnMouseLeave(EventArgs e){cursor=-1;Invalidate();}
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;
         g.Clear(Parent.BackColor);Studio.Box(g,ClientRectangle,8,Studio.Card,Studio.Line);
-        if(speed==null || speed.Length==0 || Width<180 || Height<180){Studio.Empty(g,ClientRectangle,"No live data","Speed and duty appear here while a recording plays or is acquired.");return;}
+        if(speed==null || speed.Length==0 || Width<180 || Height<180){Studio.Empty(g,ClientRectangle,"No trial","Set an operating point to run the model.");return;}
         int w=Width-98,h=Height-100,n=speed.Length;
-        double lo=Math.Min(live?-level:0,speed.Min()),hi=Math.Max(level,speed.Max());
+        double lo=Math.Min(0,speed.Min()),hi=Math.Max(level,speed.Max());
         if(baseline!=null){lo=Math.Min(lo,baseline.Min());hi=Math.Max(hi,baseline.Max());}
         hi+=(hi-lo)*.04;
         float split=h*.72f;
         Func<int,float> x=i=>70+(float)i*w/Math.Max(1,n-1);
         Func<double,float> y=v=>52+(float)((hi-v)*split/(hi-lo));
-        Func<double,float> u=v=>52+h-(float)((v+(live?100:0))*h*.19/(live?200:100));
+        Func<double,float> u=v=>52+h-(float)(v*h*.19/100);
         Studio.Key(g,new Rectangle(12,9,100,26),Studio.Green,false,"Speed",false);
         Studio.Key(g,new Rectangle(100,9,100,26),Studio.Blue,false,"Duty",false);
-        Studio.Key(g,new Rectangle(182,9,110,26),Studio.Gold,true,live?"High limit":"Target",false);
+        Studio.Key(g,new Rectangle(182,9,110,26),Studio.Gold,true,"Target",false);
         if(baseline!=null)Studio.Key(g,new Rectangle(278,9,100,26),Studio.Violet,false,"Pinned",false);
         using(var pen=new Pen(Studio.Line)){
             foreach(double v in Studio.Ticks(lo,hi,Math.Max(2,(int)split/48))){
@@ -199,11 +165,8 @@ sealed class LoopGraph:Control {
             g.DrawLine(pen,70,u(100),70+w,u(100));
             pen.DashStyle=System.Drawing.Drawing2D.DashStyle.Dash;pen.Color=Studio.Gold;
             g.DrawLine(pen,70,y(level),70+w,y(level));
-            if(live)g.DrawLine(pen,70,y(-level),70+w,y(-level));
-            else{
-                pen.Color=Studio.Faint;g.DrawLine(pen,x(n/2),52,x(n/2),52+h);
-                Studio.Text(g,"Load applied",Studio.Small,(int)x(n/2)+7,(int)(52+split)-22,Studio.Muted);
-            }
+            pen.Color=Studio.Faint;g.DrawLine(pen,x(n/2),52,x(n/2),52+h);
+            Studio.Text(g,"Load applied",Studio.Small,(int)x(n/2)+7,(int)(52+split)-22,Studio.Muted);
         }
         g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         Action<double[],Func<double,float>,Color,float> trace=(data,scale,c,size)=>{
@@ -240,6 +203,7 @@ public partial class ReviewWindow {
             add("Edit acceptance criteria",project.Rule.Label(),"\uE70F",EditCriteria);
             for(int i=0;i<project.Items.Count;i++){int k=i;add(project.Items[i].Name,Studio.Join("Recording",Attempt(i)),"\uE8A5",()=>{attempts.SelectedIndex=k;OpenRecording();});}
         }
+        add("Play monitoring demo","Synthetic, no hardware","\uE768",()=>{Navigate(7);RoomMode(true);if(capture==null || !capture.RecordingActive)PlayDemo(false);});
         add("Toggle sidebar","Ctrl B","\uE700",ToggleSidebar);
         add("Recover project","","\uE777",RecoverProject);
         return all;

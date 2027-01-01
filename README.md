@@ -144,11 +144,9 @@ Home shows checks for all recordings. Needs attention filters the list to failur
 
 Projects support 100 procedure revisions, 32 steps per revision and 200 executions within the file size limit. EWP-4 saves retain manual observations and rebuild automated evidence using the recorded criteria revision. Older files open with empty test libraries. Keep original copies for older app versions.
 
-## Speed monitoring and controller trials (0.6.0-preview)
+## Controller trials (0.6.0-preview)
 
-**Monitor a recording.** In Acquisition, replay examples/Encoder-Validate.csv. In Control, select Monitor and use 12000 counts per output revolution for this example. For an actual encoder, enter its calibrated effective count including quadrature and gearing. Confirm the serial interface and frame format in the acquisition instructions before connection. Workbench sends no control commands.
-
-Speed uses adjacent encoder counts and device timestamps. The plot shows the last 500 intervals. A high event starts when absolute speed reaches the threshold, and clears below threshold minus deadband. Changing settings reprocesses the current recording from its start. This display is intended for diagnostics only. The 10 Hz refresh, serial buffering and host scheduling cannot guarantee real-time protection. Check acquisition status before interpreting the last sample.
+**Monitor a recording.** See Industrial monitoring and diagnostics below.
 
 **Compare controllers.** Select the synthetic example in Encoder analysis and choose Analyze. In Control, choose Use encoder fit. Alternatively analyze two independent, uniformly sampled recordings. The tuner accepts positive gain models whose held-out prediction beats holding the initial validation speed constant. This check cannot establish model validity outside the measured range.
 
@@ -157,6 +155,48 @@ The model starts from rest. A constant speed target is applied at time zero and 
 Pin current to compare two controllers on the same scenario. Suggest PI pins the existing controller and searches 18 candidate gain pairs using integrated absolute tracking error with peak and final-error penalties. Compare response, saturation, residual error and load recovery. Suggestions do not establish stability or authorize deployment. CSV export records the active trial and parameters. Tuning settings are session-local and separate from project evidence.
 
 Design references include [tracking and disturbance rejection](https://www.mathworks.com/help/control/getstart/tune-pid-controller-to-balance-tracking-and-disturbance-rejection.html), [anti-windup methods](https://www.mathworks.com/help/simulink/slref/anti-windup-control-using-a-pid-controller.html) and [alarm configuration](https://www.docs.inductiveautomation.com/docs/2027/platform/alarming/configuring-alarms).
+
+## Industrial monitoring and diagnostics (0.7.0-preview)
+
+### Try it without hardware
+
+1. Open Control (Ctrl+8), select Monitor and choose Play demo. The synthetic stream lasts about 13 seconds. Search (Ctrl+K) also offers Play monitoring demo.
+2. At 3 seconds duty reaches 94 percent, then speed passes 1600 rpm. Both alarms clear near 4.5 seconds.
+3. At 6 seconds the stream pauses for 1.6 seconds. Data age rises, the state changes to STALE and readings are labelled Last. Samples then resume and the state is RECOVERED for two seconds.
+4. At 7 seconds of device time the shaft reverses and both alarms trip in the reverse direction. The run ends as REPLAY COMPLETE with 2 speed trips and 2 duty trips.
+5. Select an event in the journal to hold the trend on it. Choose Latest to return. Open Diagnostics for sample interval, receipt rate and the longest gap. Switch the time axis to Receipt time to see the pause as empty time.
+6. Change High rpm to 800 and choose Apply settings. The recording is evaluated again as revision 2. Choose All revisions to see the earlier events.
+7. Choose Export evidence. Then try Signal loss, which ends as DISCONNECTED after about 8 seconds.
+
+To use a recording instead, choose Open acquisition, Replay CSV and examples/Encoder-Validate.csv, then return to Control. Use 12000 counts per output revolution for the supplied examples. For an actual encoder, enter its calibrated effective count including quadrature and gearing.
+
+### Data states
+
+| State | Meaning |
+| --- | --- |
+| WAITING | The source is open and no sample has arrived. |
+| HEALTHY | The last sample arrived within the stale limit. |
+| STALE | No sample for longer than the stale limit. Readings are the last received values. |
+| RECOVERED | Samples resumed within the last two seconds. |
+| REPLAY COMPLETE, STOPPED, FRAME LIMIT | The capture ended normally. Readings are historical. |
+| DISCONNECTED | The source was lost, or serial input had no complete line for two seconds. |
+| FAULT | The source could not be opened or sent invalid data. The reason is shown. |
+
+Data age uses the monotonic host clock, measured from when the last complete sample was received. Device timestamps are used only for speed and the device time axis. A paused stream can therefore have continuous device time and still be stale. Set the stale limit above the sample interval. For serial sources use less than 2000 ms, because the connection is closed at that point.
+
+### Alarms and settings
+
+Speed is the mean over each interval between adjacent samples and belongs to the later sample. An alarm trips when the magnitude is at or above its limit and clears below the limit minus the deadband. A reversal closes the event in one direction and opens another. Every received sample is evaluated, whichever page is open.
+
+Settings take effect when you choose Apply settings. Each change evaluates the whole recording from its start as a new revision. Earlier revisions stay in the journal and in exports. A recording allows 20 revisions and then refuses further changes. Settings last for the session.
+
+### Evidence export
+
+JSON contains the source, outcome, all settings revisions, events, units, clock definitions and every sample. encoder_csv_sha256 matches the file written by Save encoder CSV. CSV contains one row per event with its UTC, receipt and device times. UTC is the host wall clock at capture start plus receipt time and is not synchronized to the device. Exporting during capture produces a partial record marked finished false. Exports are written only to new files. They include the source file name or port, without its folder. They are editable and are not signed records.
+
+Closing or starting a new capture asks before discarding unsaved samples or an unexported journal. Demo runs can be repeated, so they do not ask.
+
+This display is a diagnostic aid. Refresh is nominally 10 Hz and Windows scheduling and serial buffering add delay. It is not a protective function and sends nothing to the device.
 
 ## Local Python analysis
 
