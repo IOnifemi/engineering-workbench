@@ -26,7 +26,7 @@ public partial class ReviewWindow {
             Cmd(projects,"Rename",w-476,21,110,RenameWorkspace),
             Cmd(projects,"Save project",w-355,21,140,()=>{Write(false);RefreshProjects();}),
             Cmd(projects,"Export matrix",w-204,21,180,ExportMatrix,true)};
-        foreach(var action in actions)action.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+        foreach(var action in actions){action.Anchor=RightTop;Studio.Style(action,action==actions[2]);}
         metrics=Caption(projects,"",24,97,w-48,65,11,Navy,true);
         metrics.BackColor=Color.White;metrics.Padding=new Padding(14,0,0,0);
         metrics.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
@@ -34,6 +34,9 @@ public partial class ReviewWindow {
         for(int i=0;i<sections.Length;i++){
             int k=i;
             projectTabs[i]=Cmd(projects,sections[i],24+i*154,183,152,()=>{registerPage=k;RefreshProjects();});
+            projectTabs[i].Paint+=delegate(object sender,PaintEventArgs e){
+                if(registerPage==k)using(var line=new Pen(Teal,3))e.Graphics.DrawLine(line,0,1,152,1);
+            };
         }
         var host=Put(projects,new Panel{BackColor=Color.White},24,221,w-48,projects.Height-245);
         host.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
@@ -42,7 +45,7 @@ public partial class ReviewWindow {
         addEntry=Cmd(host,"Add",host.Width-447,15,151,AddRecord,true);
         editEntry=Cmd(host,"Edit",host.Width-285,15,133,EditRecord);
         removeEntry=Cmd(host,"Remove",host.Width-141,15,126,RemoveRecord);
-        foreach(var b in new[]{addEntry,editEntry,removeEntry})b.Anchor=AnchorStyles.Right|AnchorStyles.Top;
+        foreach(var b in new[]{addEntry,editEntry,removeEntry}){b.Anchor=RightTop;Studio.Style(b,b==addEntry);}
         records=Put(host,new ListView{View=View.Details,BorderStyle=BorderStyle.None,FullRowSelect=true,GridLines=false,
             MultiSelect=false,HideSelection=false,HeaderStyle=ColumnHeaderStyle.Nonclickable,ShowItemToolTips=true,AccessibleName="Project records"},
             14,70,host.Width-28,host.Height-84);
@@ -77,8 +80,8 @@ public partial class ReviewWindow {
             Quantity(reg.Assets.Count,"asset"),Quantity(reg.Requirements.Count,"requirement"),reg.Requirements.Count(r=>r.Check=="Manual"),Quantity(p.OpenCount(),"open issue"),
             checks.Count(c=>c.Verdict=="PASS"),checks.Count(c=>c.Verdict=="FAIL"),checks.Count(c=>c.Verdict=="INCONCLUSIVE"));
         for(int i=0;i<sections.Length;i++){
-            projectTabs[i].BackColor=registerPage==i?Navy:Studio.Line;
-            projectTabs[i].ForeColor=registerPage==i?Color.White:Navy;
+            projectTabs[i].BackColor=registerPage==i?Color.White:Studio.Surface;
+            projectTabs[i].ForeColor=registerPage==i?Teal:Slate;
         }
         records.BeginUpdate();
         try{
@@ -179,7 +182,7 @@ public partial class ReviewWindow {
         var draft=json.Deserialize<Registers>(json.Serialize(project.Register));
         System.Collections.IList collection=registerPage==1?(System.Collections.IList)draft.Assets:registerPage==2?(System.Collections.IList)draft.Requirements:draft.Documents;
         if(remove){
-            collection.RemoveAt(row);draft.Validate();project.Register=draft;ChangedWorkspace();return;
+            collection.RemoveAt(row);draft.Validate();project.CheckAssets(draft);project.Register=draft;ChangedWorkspace();return;
         }
         if(registerPage!=1 && draft.Assets.Count==0){MessageBox.Show(this,"Add an asset first.");return;}
         if(row<0)row=collection.Add(Activator.CreateInstance(collection.GetType().GetGenericArguments()[0]));
@@ -208,7 +211,7 @@ public partial class ReviewWindow {
             d.CancelButton=Cmd(d,"Cancel",247,y+10,130,d.Close);
             d.AcceptButton=Cmd(d,"Apply",389,y+10,138,delegate{
                 for(int i=0;i<fields.Length;i++)fields[i].SetValue(obj,edits[i].Text.Trim(),null);
-                draft.Validate();project.Register=draft;ChangedWorkspace();d.Close();
+                draft.Validate();project.CheckAssets(draft);project.Register=draft;ChangedWorkspace();d.Close();
             },true);
             d.ShowDialog(this);
         }

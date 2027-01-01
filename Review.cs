@@ -58,7 +58,7 @@ public sealed partial class ReviewProject {
             if(clean.Runs.Last().Hash!=item.Hash)throw new InvalidDataException("Recording hash mismatch.");
         }
         if(p.Register==null)throw new InvalidDataException("Missing registers.");
-        p.Register.Validate();clean.Register=p.Register;
+        p.Register.Validate();clean.Register=p.Register;clean.RestoreTests(p);
         clean.Branding=p.Branding??new ReportProfile();clean.Branding.Validate();
         clean.RestoreIssues(p.Issues);
         return clean;
@@ -69,7 +69,7 @@ public sealed partial class ReviewProject {
         var profile=new ReportProfile{Title="Acceptance results",Classification="Reduced disclosure",Edition=""};
         return Appendix.Render("Project withheld",labels,Runs.ToArray(),"",null,"",profile,true,OpenCount());
     }
-    public string Report(bool brief=false){return Appendix.Render(Title,Items.Select(x=>x.Name).ToArray(),Runs.ToArray(),Note,History,IssueReport(),Branding,brief,OpenCount());}
+    public string Report(bool brief=false){return Appendix.Render(Title,Items.Select(x=>x.Name).ToArray(),Runs.ToArray(),Note,History,IssueReport(),Branding,brief,OpenCount(),this);}
     public static ReviewProject Example(){
         var p=new ReviewProject{Title="P-204   /   Pump drive FAT   (synthetic)"};
         p.Register.Assets.Add(new AssetRow{Id="P-204",Name="Transfer pump",Type="Motor drive",Location="Test bay 2"});
@@ -78,6 +78,10 @@ public sealed partial class ReviewProject {
         p.Register.Requirements.Add(new RequirementRow{Id="CTL-01",Parent="SYS-01",Title="Start permissive",Check="Start",Revision="A",Asset="P-204"});
         p.Register.Requirements.Add(new RequirementRow{Id="CTL-02",Parent="SYS-01",Title="Speed tracking",Check="Speed",Revision="B",Asset="P-204"});
         p.Register.Documents.Add(new DocumentRow{Id="FAT-204",Revision="01",Title="Pump acceptance procedure",Asset="P-204",Reference="Synthetic demonstration"});
+        p.AddProcedure(new Procedure{Name="Pump acceptance",Asset="P-204",Revision=1,Steps={
+            new ProcedureStep{Mode="Start",Instruction="Verify start permissive",Expected="Ready precedes start"},
+            new ProcedureStep{Mode="Speed",Instruction="Check speed response",Expected="Speed settles inside tolerance"},
+            new ProcedureStep{Mode="Manual",Instruction="Review calibration record",Expected="Valid on test date"}}});
         foreach(string f in new[]{"Late.csv","Nominal.csv","Gap.csv"})
             p.Add(f,File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"examples",f)));
         return p;
@@ -85,7 +89,7 @@ public sealed partial class ReviewProject {
 }
 
 public partial class ReviewWindow:Form {
-    static Color Navy=Color.FromArgb(22,37,57),Teal=Color.FromArgb(0,112,102),Slate=Color.FromArgb(76,96,119),
+    static Color Navy=Color.FromArgb(16,34,56),Teal=Color.FromArgb(0,112,102),Slate=Color.FromArgb(76,96,119),
         Paper=Color.FromArgb(240,244,248),Blue=Color.FromArgb(66,85,183);
     ReviewProject project;
     bool dirty,loading;
@@ -133,11 +137,11 @@ public partial class ReviewWindow:Form {
         Text="Evidence review   |   Engineering Workbench";Font=new Font("Segoe UI",10);BackColor=Line;ForeColor=Navy;
         StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(1240,780);MinimumSize=new Size(1090,750);
         header=Put(this,new Panel{BackColor=Navy},0,0,1240,52);
-        header.Paint+=delegate(object o,PaintEventArgs e){
-            e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using(var pen=new Pen(Color.FromArgb(92,221,196),3))
-                e.Graphics.DrawLines(pen,new[]{new Point(17,28),new Point(24,28),new Point(29,15),new Point(36,37),new Point(41,23),new Point(49,23)});
-        };
+        using(var stream=typeof(ReviewWindow).Assembly.GetManifestResourceStream("Mark.png"))
+        using(var mark=new Bitmap(stream)){
+            var symbol=Put(header,new PictureBox{Image=new Bitmap(mark),SizeMode=PictureBoxSizeMode.Zoom},13,5,42,42);
+            symbol.Disposed+=delegate{symbol.Image.Dispose();};
+        }
         Caption(header,"Workbench",58,0,139,52,14,Color.White,true);
         var file=Cmd(header,"File   ▾",1135,8,87,ShowFile);file.Anchor=AnchorStyles.Top|AnchorStyles.Right;
         save=Cmd(header,"Save project",0,8,131,()=>Write(false));
@@ -258,13 +262,19 @@ public partial class ReviewWindow:Form {
         for(int j=0;j<3;j++)tabs[j].ForeColor=i==j?Accent:Slate;
         main.Invalidate();if(i==2)notes.Focus();
     }
+    void SaveActive(){
+        Write(false);
+        if(route==5)RefreshProjects();
+        if(route==6)testContext.Text=project.Title+(dirty?"   ·   Unsaved changes":"");
+        if(route==0)Navigate(0);
+    }
     void ShowFile(){
         var menu=new ContextMenuStrip{Font=Font};
         Action<string,Action> item=(name,action)=>menu.Items.Add(name,null,delegate{
             try{action();}catch(Exception e){LogFailure("project",e);MessageBox.Show(this,e.Message,"Project");}
         });
         item("Import log       Ctrl+N",()=>Import(true));item("Open project         Ctrl+O",OpenProject);
-        item("Save project          Ctrl+S",()=>{Navigate(1);save.PerformClick();});item("Create report   Ctrl+E",()=>{Navigate(1);export.PerformClick();});
+        item("Save project          Ctrl+S",()=>{SaveActive();});item("Create report   Ctrl+E",()=>{Navigate(1);export.PerformClick();});
         item("Recover project...",RecoverProject);
         item("Restore saved backup...",delegate{
             using(var f=new OpenFileDialog{Filter="Project backup|*.bak"})
@@ -272,15 +282,15 @@ public partial class ReviewWindow:Form {
         });
         menu.Items.Add(new ToolStripSeparator());
         item("Load example",delegate{if(Discard()){LoadProject(ReviewProject.Example(),1);Navigate(1);}});
-        item("About Workbench",delegate{MessageBox.Show(this,"Engineering Workbench  "+Application.ProductVersion+"\r\nLocal evaluation build\r\nProject format EWP-2","About Workbench");});
+        item("About Workbench",delegate{MessageBox.Show(this,"Engineering Workbench  "+Application.ProductVersion+"\r\nLocal evaluation build\r\nProject format EWP-4","About Workbench");});
         item("Exit",Close);
         menu.Closed+=delegate{BeginInvoke(new Action(menu.Dispose));};
         menu.Show(header,header.Width-270,45);
     }
     protected override bool ProcessCmdKey(ref Message m,Keys k){
         try{
-            if((k & Keys.Modifiers)==Keys.Control && (int)(k & Keys.KeyCode)>=(int)Keys.D1 && (int)(k & Keys.KeyCode)<=(int)Keys.D6)Navigate((int)(k & Keys.KeyCode)-(int)Keys.D1);
-            else if(k==(Keys.Control|Keys.S)){Navigate(1);save.PerformClick();}
+            if((k & Keys.Modifiers)==Keys.Control && (int)(k & Keys.KeyCode)>=(int)Keys.D1 && (int)(k & Keys.KeyCode)<=(int)Keys.D7)Navigate((int)(k & Keys.KeyCode)-(int)Keys.D1);
+            else if(k==(Keys.Control|Keys.S)){SaveActive();}
             else if(k==(Keys.Control|Keys.O))OpenProject();
             else if(k==(Keys.Control|Keys.N))Import(true);
             else if(k==(Keys.Control|Keys.E)){Navigate(1);export.PerformClick();}
@@ -351,7 +361,7 @@ public partial class ReviewWindow:Form {
                 }
                 if(choice==DialogResult.Yes)return;
                 brief=dialog.Brief;reduced=dialog.Reduced;
-                if(!brief && MessageBox.Show(this,"Full reports may include operator names, filenames, notes, changes and issue details. Export this information?","Confirm disclosure",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                if(!brief && MessageBox.Show(this,"Full reports may include operator names, filenames, notes, test observations, changes and issue details. Export this information?","Confirm disclosure",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             }
         }
         using(var d=new SaveFileDialog{Filter=report?"Printable HTML|*.html":"Workbench project|*.ewp",FileName=report?(brief?"Review-summary.html":"Verification-report.html"):"Review.ewp"}){

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -21,7 +21,7 @@ public static class Appendix
 
     // runs[0] is the original run; later entries are further attempts, oldest first, in the order supplied.
     // names[i] is the source filename of runs[i].
-    public static string Render(string project, string[] names, Run[] runs, string note, System.Collections.Generic.List<PreviousCriteria> history=null,string issues="",ReportProfile profile=null,bool brief=false,int open=0)
+    public static string Render(string project, string[] names, Run[] runs, string note, System.Collections.Generic.List<PreviousCriteria> history=null,string issues="",ReportProfile profile=null,bool brief=false,int open=0,ReviewProject tests=null)
     {
         if (names == null) throw new ArgumentNullException("names");
         if (runs == null) throw new ArgumentNullException("runs");
@@ -88,6 +88,25 @@ public static class Appendix
             h.Append("</section>\n");
         }
 
+        if(!brief && tests!=null && tests.Executions.Count>0){
+            h.Append("<h2>Test executions</h2><p>Operator names are self-reported. Independent review remains pending.</p>");
+            foreach(var ex in tests.Executions){
+                var plan=tests.Procedures[ex.Plan];
+                var recordedRule=ex.CriteriaRevision==tests.Rule.Revision?tests.Rule:tests.History[ex.CriteriaRevision-1].Rule;
+                h.Append("<h3>").Append(E(plan.ToString())).Append(" / ").Append(E(plan.Asset)).Append(" / ").Append(E(ex.Outcome())).Append("</h3>")
+                 .Append("<p>").Append(E(ex.Operator)).Append(" / ").Append(E(ex.Time)).Append(" / ").Append(E(recordedRule.Label())).Append("</p>")
+                 .Append("<p>Recording SHA-256 <code>").Append(E(ex.Hash)).Append("</code></p>")
+                 .Append("<table><thead><tr><th>Instruction</th><th>Expected</th><th>Method</th><th>Result</th><th>Evidence</th><th>Comparison</th></tr></thead><tbody>");
+                for(int i=0;i<plan.Steps.Count;i++){
+                    var step=plan.Steps[i];
+                    h.Append("<tr>");
+                    foreach(var value in new[]{step.Instruction,step.Expected,step.Mode,ex.Results[i],ex.Details[i],tests.Comparison(ex,i)})
+                        h.Append("<td>").Append(E(value)).Append("</td>");
+                    h.Append("</tr>");
+                }
+                h.Append("</tbody></table>");
+            }
+        }
         if(!brief && !string.IsNullOrEmpty(issues))h.Append("<h2>Issue register</h2><p class=\"note\">").Append(E(issues)).Append("</p>");
         h.Append("<section><h2>Human review: PENDING</h2><p>To be completed by the reviewer.</p>")
          .Append("<table class=\"review\"><tbody><tr><th>Reviewer</th><td></td><th>Date</th><td></td></tr>")

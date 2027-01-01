@@ -1,4 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#4f46e5"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">WA</text>
+  <rect width="64" height="64" rx="13" fill="#102238"/>
+  <polygon fill="#FFFFFF" points="5,15 16,15 23,39 17,51"/>
+  <polygon fill="#51E1CB" points="17,51 29,15 39,15 27,51"/>
+  <polygon fill="#85A7FF" points="34,36 39,21 44,37 39,51"/>
+  <polygon fill="#51E1CB" points="39,51 50,15 60,15 49,51"/>
 </svg>

@@ -4,7 +4,7 @@ Open Workbench.exe from the extracted portable package or bin\Workbench.exe from
 
 ## Acceptance review prototype
 
-The app opens on Home with a synthetic pump-drive project ready to explore. Choose Continue review to see the run history. Use Ctrl+1 through Ctrl+6 for Home, Review, Drive viewer, Encoder analysis, Acquisition and Projects. The top tabs retain each tool's state during the session. Acquisition continues while you switch tabs. Check the recording indicator and stop and save your capture separately. Project files contain review data and project registers.
+The app opens on Home with a synthetic pump-drive project ready to explore. Choose Continue review to see the run history. Use Ctrl+1 through Ctrl+7 for Home, Review, Drive viewer, Encoder analysis, Acquisition, Projects and Tests. The top tabs retain each tool's state during the session. Acquisition continues while you switch tabs. Check the recording indicator and stop and save your capture separately. Project files contain review data and project registers.
 
 Drag the divider above Source data to resize the lower panel, or double-click it to restore the default. In Drive viewer, scroll over the plot to zoom and double-click to fit the whole recording.
  Select Original, Retest 1 or Retest 2 to review failed, passing and inconclusive speed checks. Choose Start permissive to inspect digital signals. The plot uses time relative to start. The evidence row uses file time.
@@ -128,4 +128,16 @@ Open Projects (Ctrl+6) to explore the synthetic pump example. For your own work,
 3. Open Traceability and double-click an automated result to review its source. Export matrix writes CSV with identifiers, titles, recording names and hashes. Review these details before sharing. Overview counts run checks once each, regardless of how many requirements refer to them.
 4. Use Documents for revision references. Attachments are neither embedded nor opened. Remove dependent entries before deleting an asset or parent requirement.
 
-Saves and recovery snapshots use EWP-3 with the same payload checksum as EWP-2. Older files open with empty registers. Retain the original if you need to use an earlier application version.
+Version 0.4 saves and recovery snapshots use EWP-3 with the same payload checksum as EWP-2. Older files open with empty registers. Retain the original if you need to use an earlier application version.
+
+## Test execution in 0.5.0-preview
+
+Home shows checks for all recordings. Needs attention filters the list to failures and inconclusive results. Double-click to open the original evidence. Signed runs counts operator attestations, including failed runs.
+
+1. Open Tests (Ctrl+7). Try the example with Nominal.csv, then repeat with Late.csv. For a new project, assign an asset under Projects > Overview first.
+2. Create a procedure or revise its latest version. Start and Speed use the active project criteria and the selected recording. Expected text is descriptive. Manual steps require a verdict and an observation. The app sends no commands to equipment.
+3. Use Run & sign off to inspect each result. Enter an operator name and record the sign-off. Save with Ctrl+S. A typed name is self-reported and does not authenticate the operator or approve the project.
+4. Choose an execution from history or start a new execution. Comparisons use the preceding execution for the same procedure name and asset. Unchanged steps at the same position show a regression for PASS to FAIL. A change in recording or criteria can explain the difference. Double-click a step for evidence.
+5. Full reports include execution evidence and operator names. Brief and reduced reports omit execution history. Manual observations do not change the automated traceability matrix.
+
+Projects support 100 procedure revisions, 32 steps per revision and 200 executions within the file size limit. EWP-4 saves retain manual observations and rebuild automated evidence using the recorded criteria revision. Older files open with empty test libraries. Keep original copies for older app versions.

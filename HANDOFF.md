@@ -9,3 +9,4 @@ Deployment pilot added. Setup.cs implements per-user setup. PackageRelease.ps1 b
 Reliability milestone: RecoveryStore.cs and Reliability.cs handle local project checkpoints, replacement backups and limited diagnostics. tests/RecoveryChecks.cs includes a child-process exit simulation. See README.md for limits. Do not use real customer projects in fault tests.
 0.3.0-preview: EWP-2 project checksum, reduced-disclosure reports and release manifests. See RELEASE.md for strict signed packaging. No publisher certificate supplied.
 0.4.0-preview adds Projects (Ctrl+6), asset-scoped traceability, document references and EWP-3. Run test.cmd for migration, navigation and attribution checks.
+0.5.0-preview adds Tests, project dashboard filters and EWP-4. Rebuild app identity from assets/icon.svg using assets/BuildIcon.ps1. Full reports include operator observations.

@@ -1,4 +1,4 @@
-// Offline per-user deployment for Engineering Workbench. Build (C# 5, .NET Framework):
+﻿// Offline per-user deployment for Engineering Workbench. Build (C# 5, .NET Framework):
 //   csc /target:winexe /out:Setup.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll Setup.cs
 using System;
 using System.Collections.Generic;
@@ -280,6 +280,10 @@ sealed class SetupForm : Form
         link = Path.Combine(programs, "Engineering Workbench.lnk");
 
         Text = "Engineering Workbench Setup";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Font = new Font("Segoe UI", 10);
+        BackColor = Color.White;
+        ForeColor = Color.FromArgb(16,34,56);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -288,6 +292,7 @@ sealed class SetupForm : Form
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
         var layout = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Padding = new Padding(16) };
+        layout.Controls.Add(new Label { Text="Engineering Workbench", AutoSize=true, Font=new Font("Segoe UI Semibold",16), Margin=new Padding(3,3,3,14) });
         layout.Controls.Add(new Label
         {
             Text = "Install for your account only. No administrator rights or network needed.\n\nLocation:\n" + destination,

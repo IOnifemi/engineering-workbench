@@ -3,10 +3,11 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using System.IO;
+using System.Linq;
 
 internal static class Studio {
-    internal static readonly Color Ink=Color.FromArgb(22,37,57),Muted=Color.FromArgb(76,96,119),
-        Accent=Color.FromArgb(0,112,102),Surface=Color.FromArgb(241,245,248),Line=Color.FromArgb(208,219,227);
+    internal static readonly Color Ink=Color.FromArgb(16,34,56),Muted=Color.FromArgb(76,96,119),
+        Accent=Color.FromArgb(0,112,102),Surface=Color.FromArgb(239,243,248),Line=Color.FromArgb(208,219,227);
     internal static void Style(Button b,bool primary=false){
         b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=primary?0:1;
         b.FlatAppearance.BorderColor=Line;b.Cursor=Cursors.Hand;
@@ -39,8 +40,8 @@ public partial class ReviewWindow {
     int route=1;
     public int ActivePage {get{return route;}}
     void BuildShell(){
-        string[] names={"Home","Review","Drive viewer","Encoder analysis","Acquisition","Projects"};
-        int[] widths={78,86,120,144,112,96};
+        string[] names={"Home","Review","Drive viewer","Encoder analysis","Acquisition","Projects","Tests"};
+        int[] widths={65,73,107,135,101,84,65};
         routes=new Button[names.Length];
         int x=185;
         for(int i=0;i<names.Length;i++){
@@ -53,35 +54,11 @@ public partial class ReviewWindow {
             };
             x+=widths[i];
         }
-        liveState=Caption(header,"",831,0,165,52,9,Color.Aquamarine,true);
+        liveState=Caption(header,"",822,0,165,52,9,Color.Aquamarine,true);
         home=Put(this,new Panel{BackColor=Studio.Surface},0,52,ClientSize.Width,ClientSize.Height-52);
         home.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
-        var intro=Put(home,new SignalBanner(),32,28,home.Width-64,238);
-        intro.Anchor=AnchorStyles.Top|AnchorStyles.Right|AnchorStyles.Left;
-        var actions=Put(home,new Panel{BackColor=Color.White},32,287,home.Width-64,home.Height-317);
-        actions.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
-        Caption(actions,"Project workspace",26,14,400,38,14,Navy,true);
-        resume=Caption(actions,"",27,56,550,30,10,Slate);
-        string[] labels={"Continue review","Open project","Import log","Load example"};
-        string[] desc={"Return to your current run and findings","Restore a local .ewp project","Map a CSV, TSV or delimited text recording","Explore a synthetic pump acceptance test"};
-        Action[] commands={delegate{Navigate(1);},OpenProject,()=>Import(true),delegate{if(Discard()){LoadProject(ReviewProject.Example(),1);Navigate(1);}}};
-        for(int i=0;i<4;i++){
-            int y=98+i*53;
-            var b=Cmd(actions,labels[i],26,y,185,commands[i],i==0);Studio.Style(b,i==0);
-            Caption(actions,desc[i],228,y,370,38,9,Slate);
-        }
-        var shortcuts=Put(actions,new Panel{BackColor=Color.White},actions.Width-336,13,320,298);
-        shortcuts.Anchor=AnchorStyles.Top|AnchorStyles.Right;
-        shortcuts.Paint+=delegate(object s,PaintEventArgs e){e.Graphics.DrawLine(Pens.Gainsboro,0,12,0,278);};
-        Caption(shortcuts,"Engineering tools",24,0,274,40,14,Navy,true);
-        string[] hints={"Inspect signals and check timing","Fit a motor model from CSV data","Replay a log or capture serial data"};
-        for(int i=0;i<3;i++){
-            int n=i+2,y=48+i*78;
-            var b=Nav(shortcuts,names[n]+"     →",()=>Navigate(n));b.Location=new Point(17,y);
-            b.Width=275;b.ForeColor=Accent;
-            Caption(shortcuts,hints[i],30,y+36,284,27,9,Slate);
-        }
-        CreateProjects();
+        BuildOverview();
+        CreateProjects();CreateDesk();
         Resize+=delegate{LayoutShell();};
         LayoutShell();
     }
@@ -89,7 +66,7 @@ public partial class ReviewWindow {
         if(routes==null)return;
         if(ClientSize.Width<800 || ClientSize.Height<440)return;
         foreach(Form f in new Form[]{drive,encoder,capture})if(f!=null)f.SetBounds(0,52,ClientSize.Width,ClientSize.Height-52);
-        liveState.Width=Math.Max(10,ClientSize.Width-948);
+        liveState.Width=Math.Max(10,ClientSize.Width-930);
     }
     T Embed<T>(T tool) where T:Form{
         tool.TopLevel=false;tool.MinimumSize=Size.Empty;tool.FormBorderStyle=FormBorderStyle.None;
@@ -97,7 +74,7 @@ public partial class ReviewWindow {
         return tool;
     }
     public void Navigate(int next){
-        if(next<0 || next>5)return;
+        if(next<0 || next>6)return;
         if(next==2 && drive==null){
             drive=Embed(new Workbench());
             if(project!=null)drive.ShowRecording(project.Runs[index],project.Items[index].Name);
@@ -107,9 +84,11 @@ public partial class ReviewWindow {
             capture=Embed(new AcquisitionWindow());
             capture.ActivityChanged+=delegate{liveState.Text=capture.RecordingActive?"●  Recording":capture.HasRecording?"●  Unsaved capture":"";};
         }
-        if(next==5 && project==null){MessageBox.Show(this,"Open a project or import a log first.");return;}
+        if(next>=5 && project==null){MessageBox.Show(this,"Open a project or import a log first.");return;}
         if(next==5)RefreshProjects();
         projects.Visible=next==5;
+        if(next==6)RefreshDesk();
+        desk.Visible=next==6;
         route=next;
         SuspendLayout();
         for(int i=0;i<routes.Length;i++){
@@ -118,40 +97,107 @@ public partial class ReviewWindow {
             routes[i].Invalidate();
         }
         resume.Text=project==null?"No project loaded":project.Title+(dirty?"   •   Unsaved changes":"");
+        if(next==0)UpdateOverview();
         home.Visible=next==0;left.Visible=main.Visible=next==1;
         Form[] views={drive,encoder,capture};
         for(int i=0;i<views.Length;i++)if(views[i]!=null)views[i].Visible=next==i+2;
         Text=routes[next].Text+"   |   Engineering Workbench";
         ResumeLayout();
     }
-    sealed class SignalBanner:Control{
-        public SignalBanner(){DoubleBuffered=true;ResizeRedraw=true;BackColor=Studio.Ink;}
-        protected override void OnPaint(PaintEventArgs e){
-            var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-            int x0=Width/2+12,w=Width-x0-32;
-            using(var line=new Pen(Color.FromArgb(42,62,83)))
-            using(var trace=new Pen(Color.FromArgb(86,222,196),2.6f))
-            using(var refLine=new Pen(Color.FromArgb(151,179,207),1.5f)){
-                for(int i=0;i<=12;i++)g.DrawLine(line,x0+i*w/12,30,x0+i*w/12,202);
-                for(int y=32;y<=202;y+=34)g.DrawLine(line,x0,y,x0+w,y);
-                refLine.DashStyle=DashStyle.Dash;
-                g.DrawLines(refLine,new[]{new Point(x0,184),new Point(x0+w/9,184),new Point(x0+w/9,82),new Point(x0+w,82)});
-                var points=new PointF[w+1];
-                for(int i=0;i<=w;i++){
-                    double t=Math.Max(0,(i-w/9.0)/w);
-                    points[i]=new PointF(x0+i,82+(float)(102*Math.Exp(-6*t)*(Math.Cos(22*t)+6.0/22*Math.Sin(22*t))));
-                }
-                g.DrawLines(trace,points);
-                int k=(int)(w*.254);g.FillEllipse(Brushes.White,points[k].X-4,points[k].Y-4,8,8);
-            }
-            using(var eyebrow=new Font("Segoe UI",9,FontStyle.Bold))
-            using(var heading=new Font("Segoe UI",23,FontStyle.Bold))
-            using(var body=new Font("Segoe UI",11))
-            using(var mint=new SolidBrush(Color.FromArgb(105,226,201))){
-                g.DrawString("ENGINEERING WORKBENCH",eyebrow,mint,30,39);
-                g.DrawString("Test & measurement",heading,Brushes.White,27,74);
-                g.DrawString("Review acceptance runs, compare signals\nand prepare evidence for your customer.",body,Brushes.LightSteelBlue,30,142);
-            }
+    DataGridView overviewRuns;
+    Label summaryLine,overviewInfo;
+    Panel counters;
+    CheckBox attention;
+    void BuildOverview(){
+        int w=home.Width;
+        resume=Caption(home,"",26,14,w-510,43,17,Navy,true);resume.Anchor=Stretch;
+        overviewInfo=Caption(home,"",28,59,w-510,26,10,Slate);overviewInfo.Anchor=Stretch;
+        var open=Cmd(home,"Open project",w-462,24,135,OpenProject);
+        var import=Cmd(home,"Import log",w-316,24,125,()=>Import(true));
+        var review=Cmd(home,"Continue review",w-180,24,154,()=>Navigate(1),true);
+        foreach(var b in new[]{open,import,review}){b.Anchor=RightTop;Studio.Style(b,b==review);}
+        counters=Put(home,new Panel{BackColor=Color.White},26,105,w-52,111);counters.Anchor=Stretch;
+        counters.Paint+=delegate(object sender,PaintEventArgs args){PaintCounts(args.Graphics,counters);};
+        counters.SizeChanged+=delegate{counters.Invalidate();};
+        var card=Put(home,new Panel{BackColor=Color.White},26,237,w-404,home.Height-263);
+        card.Anchor=Stretch|AnchorStyles.Bottom;
+        Caption(card,"Recording history",20,13,350,33,14,Navy,true);
+        summaryLine=Caption(card,"",21,49,card.Width-42,26,10,Slate);summaryLine.Anchor=Stretch;
+        attention=Put(card,new CheckBox{Text="Needs attention",ForeColor=Slate,AutoSize=true,Cursor=Cursors.Hand},card.Width-165,20,150,25);
+        attention.Anchor=RightTop;
+        attention.CheckedChanged+=delegate{UpdateOverview();};
+        overviewRuns=Table(card,90,card.Height-100,false);
+        foreach(string name in new[]{"RECORDING","ATTEMPT","START","SPEED"})
+            overviewRuns.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=name,SortMode=DataGridViewColumnSortMode.NotSortable,FillWeight=name=="RECORDING"?125:85});
+        overviewRuns.CellDoubleClick+=delegate(object s,DataGridViewCellEventArgs e){
+            if(e.RowIndex>=0){attempts.SelectedIndex=(int)overviewRuns.Rows[e.RowIndex].Tag;Navigate(1);}
+        };
+        overviewRuns.KeyDown+=delegate(object s,KeyEventArgs e){
+            if(e.KeyCode==Keys.Enter && overviewRuns.CurrentRow!=null){e.Handled=true;attempts.SelectedIndex=(int)overviewRuns.CurrentRow.Tag;Navigate(1);}
+        };
+        var rail=Put(home,new Panel{BackColor=Color.White},w-357,237,331,home.Height-263);
+        rail.Anchor=RightTop|AnchorStyles.Bottom;
+        Caption(rail,"Project tools",20,13,265,34,14,Navy,true);
+        string[] labels={"Test execution","Project registers","Issue register","Drive viewer","Encoder analysis","Acquisition"};
+        Action[] go={()=>Navigate(6),()=>Navigate(5),ShowIssues,()=>Navigate(2),()=>Navigate(3),()=>Navigate(4)};
+        for(int i=0;i<labels.Length;i++){
+            var b=Nav(rail,labels[i],go[i]);b.SetBounds(11,58+47*i,309,45);
+            int glyph=i;
+            b.Padding=new Padding(42,0,0,0);
+            b.Paint+=delegate(object sender,PaintEventArgs e){
+                DrawTool(e.Graphics,glyph);
+                using(var pen=new Pen(Slate,1.5f))e.Graphics.DrawLines(pen,new[]{new Point(284,17),new Point(289,22),new Point(284,27)});
+                e.Graphics.DrawLine(Pens.Gainsboro,13,44,292,44);
+            };
+        }
+        var demo=Nav(rail,"Load example",delegate{if(Discard()){LoadProject(ReviewProject.Example(),1);Navigate(0);}});
+        demo.SetBounds(11,348,309,41);demo.ForeColor=Teal;
+    }
+    static void DrawTool(Graphics g,int id){
+        var state=g.Save();
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        g.TranslateTransform(13,13);
+        using(var p=new Pen(Teal,1.65f)){
+            p.LineJoin=LineJoin.Round;
+            if(id==0){g.DrawEllipse(p,1,1,17,17);g.DrawLines(p,new[]{new Point(6,9),new Point(9,12),new Point(14,6)});}
+            if(id==1){g.DrawRectangle(p,1,2,17,15);g.DrawLine(p,1,7,18,7);g.DrawLine(p,7,7,7,17);}
+            if(id==2){g.DrawEllipse(p,1,1,17,17);g.DrawLine(p,9,5,9,11);g.DrawLine(p,9,13,9,15);}
+            if(id==3){g.DrawRectangle(p,0,2,19,15);g.DrawLines(p,new[]{new Point(2,11),new Point(6,11),new Point(9,6),new Point(12,13),new Point(16,8)});}
+            if(id==4){g.DrawEllipse(p,1,1,17,17);g.DrawEllipse(p,7,7,5,5);g.DrawLine(p,10,1,10,5);}
+            if(id==5)g.DrawLines(p,new[]{new Point(0,15),new Point(4,15),new Point(4,4),new Point(10,4),new Point(10,15),new Point(16,15),new Point(16,4),new Point(20,4)});
+        }
+        g.Restore(state);
+    }
+    void UpdateOverview(){
+        counters.Invalidate();overviewRuns.Rows.Clear();
+        if(project==null)return;
+        overviewInfo.Text=project.Rule.Label()+"    /    Asset under test   "+(project.Register.TestAsset==""?"Unassigned":project.Register.TestAsset);
+        summaryLine.Text="Double-click a recording to inspect its signals and findings.";
+        for(int i=0;i<project.Runs.Count;i++){
+            var r=project.Runs[i];
+            if(attention.Checked && r.Sequence.Verdict=="PASS" && r.Tracking.Verdict=="PASS")continue;
+            var row=overviewRuns.Rows[overviewRuns.Rows.Add(project.Items[i].Name,i==0?"Original":"Retest "+i,r.Sequence.Verdict,r.Tracking.Verdict)];
+            row.Tag=i;
+            foreach(int j in new[]{2,3})row.Cells[j].Style.ForeColor=row.Cells[j].Style.SelectionForeColor=Tone(row.Cells[j].Value.ToString());
+        }
+        foreach(DataGridViewRow row in overviewRuns.Rows)if((int)row.Tag==index)overviewRuns.CurrentCell=row.Cells[0];
+        if(attention.Checked)summaryLine.Text=overviewRuns.Rows.Count==0?"All recorded checks passed.":"Showing failed or inconclusive recordings.";
+        if(overviewRuns.CurrentRow!=null)overviewRuns.CurrentRow.Selected=true;
+    }
+    void PaintCounts(Graphics g,Panel panel){
+        if(project==null)return;
+        var checks=project.Runs.SelectMany(r=>new[]{r.Sequence,r.Tracking}).ToList();
+        string[] labels={"RECORDINGS","CHECKS PASSED","FAILED","INCONCLUSIVE","OPEN ISSUES","SIGNED RUNS"};
+        int[] values={project.Runs.Count,checks.Count(c=>c.Verdict=="PASS"),checks.Count(c=>c.Verdict=="FAIL"),checks.Count(c=>c.Verdict=="INCONCLUSIVE"),project.OpenCount(),project.Executions.Count};
+        Color[] colors={Navy,Teal,Color.Firebrick,Color.FromArgb(150,90,9),Navy,Navy};
+        using(var small=new Font("Segoe UI Semibold",9))
+        using(var large=new Font("Segoe UI Semibold",22))
+        using(var pen=new Pen(Studio.Line))
+        for(int i=0;i<labels.Length;i++){
+            int x=i*panel.Width/labels.Length;
+            if(i>0)g.DrawLine(pen,x,23,x,87);
+            TextRenderer.DrawText(g,labels[i],small,new Point(x+18,20),Slate);
+            TextRenderer.DrawText(g,values[i].ToString(),large,new Point(x+15,44),values[i]==0?Slate:colors[i]);
         }
     }
 }

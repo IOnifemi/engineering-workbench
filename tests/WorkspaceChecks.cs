@@ -44,8 +44,11 @@ static class WorkspaceChecks {
         bool legacy;
         var js=new JavaScriptSerializer();
         var old=js.DeserializeObject(ProjectFile.Unpack(saved,out legacy)) as System.Collections.Generic.IDictionary<string,object>;
+        old.Remove("Procedures");old.Remove("Executions");
+        var prior=ReviewProject.Restore(ProjectFile.Pack(js.Serialize(old)).Replace("EWP-4","EWP-3"));
+        Assert(prior.Register.Assets.Count==2 && prior.Procedures.Count==0,"EWP-3 registers preserved");
         old.Remove("Register");
-        var previous=ProjectFile.Pack(js.Serialize(old)).Replace("EWP-3","EWP-2");
+        var previous=ProjectFile.Pack(js.Serialize(old)).Replace("EWP-4","EWP-2");
         Assert(ReviewProject.Restore(previous).Register.Assets.Count==0,"previous project");
         string dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).FullName;
         try{
