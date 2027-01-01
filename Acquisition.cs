@@ -16,9 +16,39 @@ public sealed class Recording {
     }
     readonly List<Frame> rows=new List<Frame>();
     static readonly CultureInfo C=CultureInfo.InvariantCulture;
+    readonly Stopwatch watch=new Stopwatch();
+    readonly Func<double> clock;
+    EndReason end;
+    double endedAt;
+    string endDetail="";
+    bool started;
+    // Host wall clock when collection began. All later host times are monotonic offsets from it.
+    public DateTime StartedUtc {get;private set;}
+    public Recording(){clock=()=>watch.Elapsed.TotalMilliseconds;}
+    // Supplies elapsed milliseconds from a controlled clock, for repeatable timing tests.
+    public Recording(Func<double> elapsed){clock=elapsed;}
     public int Size { get { lock(rows)return rows.Count; } }
-    public Frame[] From(int index){
-        lock(rows)return rows.GetRange(index,rows.Count-index).ToArray();
+    public sealed class Batch {
+        public Frame[] Rows;
+        public double Now,EndedAt;
+        public EndReason End;
+        public string EndDetail;
+        public bool Started;
+    }
+    // Frames from index onward with a clock reading taken under the same lock, so no frame received
+    // before Now can be missing from Rows.
+    public Batch Read(int index){
+        lock(rows)return new Batch{Rows=rows.GetRange(index,rows.Count-index).ToArray(),Now=started?clock():0,Started=started,End=end,EndedAt=endedAt,EndDetail=endDetail};
+    }
+    void Start(){
+        lock(rows){if(started)return;started=true;StartedUtc=DateTime.UtcNow;watch.Start();}
+    }
+    void Finish(EndReason reason,string detail){
+        lock(rows){if(end!=EndReason.None)return;end=reason;endDetail=detail;endedAt=clock();}
+    }
+    static EndReason Reason(Exception ex){
+        return ex is OperationCanceledException?EndReason.Stopped:
+            ex is TimeoutException || ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException?EndReason.Disconnected:EndReason.Fault;
     }
     public Frame[] Tail(){
         lock(rows){
@@ -26,23 +56,35 @@ public sealed class Recording {
             return rows.GetRange(rows.Count-n,n).ToArray();
         }
     }
-    public void Collect(ILineSource source,CancellationToken token){
-        using(source){
-            var clock=Stopwatch.StartNew();
-            while(Size<100001){
-                token.ThrowIfCancellationRequested();
-                string line=source.Next(token);
-                if(line==null){
-                    if(Size==0)throw new InvalidDataException("Recording has no frames.");
-                    return;
-                }
-                Append(line,clock.Elapsed.TotalMilliseconds);
-            }
+    public void Collect(Func<ILineSource> open,CancellationToken token){
+        ILineSource source;
+        try{source=open();}
+        catch(Exception ex){
+            // Operating system messages can contain full paths, which must not reach exported evidence.
+            Start();Finish(ex is OperationCanceledException?EndReason.Stopped:EndReason.Fault,ex is InvalidDataException?ex.Message:"The source could not be opened ("+ex.GetType().Name+").");
+            throw;
         }
+        Collect(source,token);
     }
-    void Append(string line,double elapsed){
+    public void Collect(ILineSource source,CancellationToken token){
+        Start();
+        try{
+            bool complete=false;
+            using(source){
+                while(!complete && Size<100001){
+                    token.ThrowIfCancellationRequested();
+                    string line=source.Next(token);
+                    if(line!=null){Append(line);continue;}
+                    if(Size==0)throw new InvalidDataException("Recording has no frames.");
+                    complete=true;
+                }
+            }
+            Finish(complete?EndReason.Complete:EndReason.FrameLimit,complete?"End of the recording.":"Capture stopped at 100,001 frames.");
+        }catch(Exception ex){Finish(Reason(ex),ex is OperationCanceledException?"Stopped by the operator.":ex.Message);throw;}
+    }
+    void Append(string line){
         var p=line.Split(',');
-        var f=new Frame{Host=elapsed};
+        var f=new Frame();
         if(p.Length!=4 || !long.TryParse(p[0],NumberStyles.None,C,out f.Seq) ||
             !double.TryParse(p[1],NumberStyles.Float,C,out f.Ms) || !(Math.Abs(f.Ms)<=1e15) ||
             !long.TryParse(p[2],NumberStyles.Integer,C,out f.Count) || Math.Abs((double)f.Count)>9007199254740992d ||
@@ -57,12 +99,13 @@ public sealed class Recording {
                 if(step<=0 || (n>1 && !global::Capture.SameStep(step,rows[1].Ms-rows[0].Ms,f.Ms)))
                     throw new InvalidDataException("Timestamp discontinuity at sequence "+f.Seq+".");
             }
-            rows.Add(f);
+            f.Host=clock();rows.Add(f);
         }
     }
-    public void Write(TextWriter output,bool audit){
+    public void Write(TextWriter output,bool audit){lock(rows)Write(output,rows,audit);}
+    public static void Write(TextWriter output,IEnumerable<Frame> frames,bool audit){
         output.WriteLine((audit?"seq,host_elapsed_ms,":"")+"time_ms,encoder_count,duty_pct");
-        lock(rows)foreach(var f in rows){
+        foreach(var f in frames){
             if(audit)output.Write(String.Format(C,"{0},{1:R},",f.Seq,f.Host));
             output.WriteLine(String.Format(C,"{0:R},{1},{2:R}",f.Ms,f.Count,f.Duty));
         }
@@ -81,7 +124,11 @@ public sealed class AcquisitionWindow:StudioForm {
     public Recording Session {get{return session;}}
     public string SourceName {get;private set;}
     CancellationTokenSource active;
-    bool unsaved;
+    bool unsaved,journalPending,repeatable;
+    LinkState shown;
+    // Settings used for the next capture. The monitor holds the revisions of the current one.
+    public MonitorSettings Limits=new MonitorSettings();
+    public CaptureMonitor Monitor {get;private set;}
     T Add<T>(T c,int x,int y,int w,int h) where T:Control{
         c.SetBounds(x,y,w,h);Controls.Add(c);return c;
     }
@@ -105,7 +152,7 @@ public sealed class AcquisitionWindow:StudioForm {
             using(var d=new OpenFileDialog{InitialDirectory=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"examples"),Filter="Encoder CSV|*.csv"}){
                 if(d.ShowDialog(this)==DialogResult.OK){
                     string path=d.FileName;
-                    Begin(()=>new ReplaySource(path),"Replay, "+Path.GetFileName(path));
+                    Begin(()=>new ReplaySource(path),"Replay, "+Path.GetFileName(path),"CSV replay");
                 }
             }
         });
@@ -121,9 +168,9 @@ public sealed class AcquisitionWindow:StudioForm {
                 state.ForeColor=Studio.Gold;state.Text="Enter an explicitly verified port such as COM5.";port.Focus();return;
             }
             if(Studio.Ask(this,"Open "+name+" at "+rate+" baud, 8N1. Verify the device identity and disable actuators first. Opening a port may reset the board.","Confirm passive capture","Open "+name))
-                Begin(()=>new SerialSource(name,rate),name+" at "+rate);
+                Begin(()=>new SerialSource(name,rate),name+" at "+rate,"Serial capture");
         });
-        stop=Btn("Stop",24,320,216,ButtonKind.Danger,delegate{if(active!=null)active.Cancel();});
+        stop=Btn("Stop",24,320,216,ButtonKind.Danger,delegate{StopCapture();});
         note=TextAt("Capture is passive: nothing is sent to the device. It stops at 100,001 frames.\n\nSave before closing. Encoder analysis needs at least 32 uniform samples.",24,368,216,150,Studio.Small,Studio.Muted);
         note.TextAlign=ContentAlignment.TopLeft;
         readings=Add(new StatStrip(),288,92,600,62);readings.Message("No active source");
@@ -145,36 +192,57 @@ public sealed class AcquisitionWindow:StudioForm {
     public event Action ActivityChanged;
     public bool RecordingActive {get{return active!=null;}}
     public bool HasRecording {get{return unsaved;}}
+    public void StopCapture(){if(active!=null)active.Cancel();}
+    public void EvidenceSaved(bool samples){journalPending=false;if(samples)unsaved=false;Toggle();}
+    // New settings can add events after an earlier export.
+    public void JournalChanged(){if(active==null)journalPending=!repeatable && session.Size>0 && Monitor.Notable;}
     public bool AllowExit(){
         if(active!=null){active.Cancel();return false;}
         return CanDiscard();
     }
     bool CanDiscard(){
-        return !unsaved || Studio.Ask(this,"The captured frames have not been saved to a file.","Discard unsaved recording?","Discard recording",true);
+        if(unsaved)return Studio.Ask(this,journalPending?"The captured samples and their event journal have not been saved to a file.":"The captured samples have not been saved to a file.","Discard unsaved recording?","Discard recording",true);
+        return !journalPending || Studio.Ask(this,"The samples are saved, but the alarm and communications events are not. Use Export evidence in Control > Monitor to keep them.","Discard event journal?","Discard journal",true);
     }
     void Toggle(){
         replay.Enabled=live.Enabled=port.Enabled=baud.Enabled=active==null;
         if(ActivityChanged!=null)ActivityChanged();stop.Enabled=active!=null;save.Enabled=audit.Enabled=active==null && session.Size>0;
     }
     void UpdateView(){
+        if(Monitor==null)return;
+        Monitor.Advance();
+        var link=Monitor.State;bool live=Monitor.Live;
+        if(active!=null){
+            state.ForeColor=link==LinkState.Stale?Studio.Gold:Studio.Ink;
+            state.Text=Lead()+Monitor.Explain;
+            if(link!=shown){shown=link;if(ActivityChanged!=null)ActivityChanged();}
+        }
         var tail=session.Tail();scope.Set(tail);
-        if(tail.Length==0){readings.Message("Waiting for the first frame");detail.Text="";return;}
+        if(tail.Length==0){readings.Message(link==LinkState.Waiting || link==LinkState.Stale?"Waiting for the first frame":"No frames received");detail.Text="";return;}
         var f=tail.Last();
-        readings.Set(new[]{"Frames","Sequence","Device time","Count","Duty"},new[]{session.Size.ToString("N0"),f.Seq.ToString(),f.Ms.ToString("g8")+" ms",f.Count.ToString(),f.Duty.ToString("g5")+"%"},Color.Empty,Color.Empty,Color.Empty,Studio.Green,Studio.Blue);
-        detail.Text=Studio.Join(session.Size.ToString("N0")+" frames","Showing the last "+tail.Length,"Display updates at 10 Hz");
+        var age=Monitor.AgeMs;
+        readings.Set(new[]{"Frames","Data age","Device time",live?"Count":"Last count",live?"Duty":"Last duty"},
+            new[]{session.Size.ToString("N0"),Monitor.Ended?"Ended":CaptureMonitor.Seconds(age.Value),f.Ms.ToString("g8")+" ms",f.Count.ToString(),f.Duty.ToString("g5")+"%"},
+            Color.Empty,link==LinkState.Stale?Studio.Gold:Monitor.Ended?Studio.Muted:Color.Empty,Color.Empty,live?Studio.Green:Studio.Muted,live?Studio.Blue:Studio.Muted);
+        detail.Text=Studio.Join(session.Size.ToString("N0")+" frames","Last sequence "+f.Seq,"Showing the last "+tail.Length,"Display updates at 10 Hz");
     }
-    public async void Begin(Func<ILineSource> factory,string name){
+    string Lead(){return Studio.Join(SourceName,Monitor.Headline.Substring(0,1)+Monitor.Headline.Substring(1).ToLowerInvariant())+". ";}
+    // A synthetic source can always be replayed, so it never asks to be saved.
+    public async void Begin(Func<ILineSource> factory,string name,string kind="Custom source",MonitorSettings settings=null,bool synthetic=false){
         if(active!=null || !CanDiscard())return;
+        if(settings!=null)Limits=settings.Copy();
         active=new CancellationTokenSource();var token=active.Token;
-        SourceName=name;session=new Recording();Toggle();UpdateView();refresh.Start();
-        state.ForeColor=Studio.Ink;state.Text=name+", acquiring";
+        SourceName=name;session=new Recording();Monitor=new CaptureMonitor(session,Limits,name,kind);shown=LinkState.Waiting;
+        repeatable=synthetic;unsaved=journalPending=false;Toggle();UpdateView();refresh.Start();
         try{
-            await Task.Run(()=>session.Collect(factory(),token));
+            await Task.Run(()=>session.Collect(factory,token));
+            state.ForeColor=Studio.Ink;
             state.Text=name+(session.Size==100001?", frame limit reached":", complete");
-        }catch(OperationCanceledException){state.Text=name+", stopped";}
-        catch(Exception ex){state.ForeColor=Studio.Red;state.Text="Capture fault. "+ex.Message+" Only preceding valid frames retained.";}
+        }catch(OperationCanceledException){state.ForeColor=Studio.Ink;state.Text=name+", stopped";}
+        catch(Exception ex){state.ForeColor=Studio.Red;state.Text=(ex is TimeoutException || ex is IOException?"Signal lost. ":"Capture fault. ")+ex.Message+" Only preceding valid frames retained.";}
         finally{
-            refresh.Stop();active.Dispose();active=null;unsaved=session.Size>0;Toggle();UpdateView();
+            refresh.Stop();active.Dispose();active=null;Monitor.Advance();
+            unsaved=session.Size>0 && !synthetic;JournalChanged();Toggle();UpdateView();
         }
     }
     void Save(bool timing){

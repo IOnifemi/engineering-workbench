@@ -24,7 +24,7 @@ static class ShellChecks {
         Check(seen,"dialog opened");
     }
     // Interactive siblings must stay inside their parent and never cover each other.
-    static void Layout(Control root,string where){
+    internal static void Layout(Control root,string where){
         var items=root.Controls.Cast<Control>().Where(c=>c.Visible).ToArray();
         foreach(var c in items.Where(c=>c is Button || c is ComboBox || c is NumericUpDown || c is TextBox || c is CheckBox)){
             if(!(root is ScrollableControl && ((ScrollableControl)root).AutoScroll) && !root.ClientRectangle.Contains(c.Bounds))throw new Exception("Outside parent on "+where+": "+c.GetType().Name+" "+c.Text+" "+c.Bounds+" in "+root.ClientRectangle);

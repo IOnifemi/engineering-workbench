@@ -145,13 +145,7 @@ public partial class ReviewWindow {
             if(project!=null && !drive.External && !drive.Shows(project.Runs[index]))drive.ShowRecording(project.Runs[index],project.Items[index].Name);
         }
         if(next==3 && encoder==null)encoder=Embed(new MotorWindow());
-        if(next==4 && capture==null){
-            capture=Embed(new AcquisitionWindow());
-            capture.ActivityChanged+=delegate{
-                liveState.ForeColor=capture.RecordingActive?Studio.Red:Studio.Gold;
-                liveState.Text=capture.RecordingActive?"\u25CF  Recording":capture.HasRecording?"\u25CF  Unsaved capture":"";
-            };
-        }
+        if(next==4)EnsureCapture();
         if(next==8){if(python==null)python=Embed(new PythonWindow());ShareRecordings();}
         route=next;
         SuspendLayout();
@@ -165,6 +159,16 @@ public partial class ReviewWindow {
         ShowPath();
         Text=Pages[next]+"   |   Engineering Workbench";
         ResumeLayout();
+    }
+    void EnsureCapture(){
+        if(capture!=null)return;
+        capture=Embed(new AcquisitionWindow{Limits=applied.Copy()});
+        capture.ActivityChanged+=delegate{
+            bool stale=capture.RecordingActive && capture.Monitor.State==LinkState.Stale;
+            liveState.ForeColor=capture.RecordingActive && !stale?Studio.Red:Studio.Gold;
+            liveState.Text=stale?"\u25CF  Stale data":capture.RecordingActive?"\u25CF  Recording":capture.HasRecording?"\u25CF  Unsaved capture":"";
+            CaptureChanged();
+        };
     }
     void ShareRecordings(){if(python!=null && project!=null)python.Use(project.Items.Select(x=>x.Name).ToList(),project.Runs,index);}
     void ShowPath(){
