@@ -1,5 +1,7 @@
 ﻿# Engineering Workbench for Windows
 
+[Roadmap and backlog](https://github.com/IOnifemi/engineering-workbench/blob/main/ROADMAP.md) | [Release procedure](https://github.com/IOnifemi/engineering-workbench/blob/main/RELEASE.md)
+
 Open Workbench.exe from the extracted portable package or bin\Workbench.exe from the development checkout. The separate setup bundle includes INSTALL.md for per-user installation. The native Windows Forms application runs locally without a web server, network connection, MATLAB or hardware. To rebuild on 64-bit Windows with the .NET Framework 4.x compiler, run build.cmd from this folder. Run test.cmd for the automated suite. Close the app before rebuilding.
 
 ## Acceptance review prototype

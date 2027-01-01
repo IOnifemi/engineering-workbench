@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a reproducible failure in Workbench.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: This repository is public. Use synthetic data. Omit customer names, credentials, identifying paths and proprietary logs. Do not reproduce faults on energized equipment.
+  - type: input
+    id: environment
+    attributes:
+      label: Workbench version, Windows version and display scaling
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the workspace, settings and a bundled example where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed results
+      description: Identify any incorrect verdicts, data loss or impact on test evidence.
+    validations:
+      required: true

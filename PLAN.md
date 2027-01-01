@@ -1,4 +1,4 @@
-# Engineering workbench delivery plan
+﻿# Engineering workbench delivery plan
 
 ## First engineering question
 
@@ -43,4 +43,4 @@ CSV columns are time_ms, ready, start, target_rpm, measured_rpm and duty_pct. Fo
 
 One Claude assignment at a time. Manager checks scope, independently runs tests, reviews diffs and commits accepted work. Stop at usage warnings or two failed attempts and record the blocker. No recurring agents. Benchmark 100,000 rows on the actual host, aiming for first plot under five seconds and less than 500 MiB incremental memory. Run MATLAB separately. Record measured results before raising load.
 
-Track code, schemas, fixtures, requirements and small reference outputs in Git. Keep large captures outside Git with hashed manifests. Run git diff --check, git status --short --branch and git fsck --full. Reproduce releases from a fresh clone. No remote backup configured.
+Track code, schemas, fixtures, requirements and small reference outputs in Git. Keep large captures outside Git with hashed manifests. Run git diff --check, git status --short --branch and git fsck --full. Reproduce releases from a fresh clone. GitHub hosts the shared repository. See [roadmap and backlog](ROADMAP.md).
